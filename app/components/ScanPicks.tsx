@@ -23,6 +23,7 @@ products: given,
 onOpen,
 avoid,
 skin = false,
+row = false,
 }: {
 /** the scan to use. Leave out to use the person's last saved scan. */
 scan?: Scan;
@@ -34,6 +35,8 @@ onOpen?: (p: Product) => void;
 avoid?: string[];
 /** on Potentia Skin: says "skin" instead of "face" */
 skin?: boolean;
+/** editorial "Recommended for you" strip (Potentia Skin) */
+row?: boolean;
 }) {
 const { lang } = useLang();
 const L = (en: string, my: string) => (lang === 'my' ? my : en);
@@ -94,6 +97,47 @@ if (picks.length) track('picks_seen', { where, n: picks.reduce((a, g) => a + g.p
 }, [picks.length > 0]);
 
 if (!picks.length) return null;
+
+if (row) {
+const seen = new Set<string>();
+const items = picks.flatMap(g => g.products.map(p => ({ p, concern: g.concern }))).filter(x => (seen.has(x.p.id) ? false : (seen.add(x.p.id), true)));
+return (
+<div className="rounded-[24px] p-5" style={{ background: 'rgb(var(--surface))', border: '1px solid rgb(var(--muted) / 0.12)', boxShadow: '0 1px 2px rgb(0 0 0 / 0.04), 0 10px 28px rgb(0 0 0 / 0.05)' }}>
+<p className="flex items-center gap-2 text-[15px] font-semibold" style={{ color: 'rgb(var(--ink, var(--gold)))' }}>
+<Sparkles className="w-4 h-4" /> {L('Recommended for you', 'သင့်အတွက် အကြံပြု')}
+</p>
+{avoid?.length ? <p className="text-[11px] text-[rgb(var(--muted))] mt-1">{L('Pregnancy-unsafe ingredients left out.', 'ကိုယ်ဝန်ဆောင်အတွက် မသင့်တာတွေ ဖယ်ထားပါတယ်။')}</p> : null}
+<div className="flex gap-3 overflow-x-auto mt-3 -mx-1 px-1 pb-1" style={{ scrollbarWidth: 'none' }}>
+{items.map(({ p, concern }) => (
+<button
+key={p.id}
+onClick={() => {
+track('pick_open', { where, concern });
+if (onOpen) onOpen(p);
+else setOpen(p);
+}}
+className="flex-shrink-0 w-[120px] text-left"
+>
+<div className="w-[120px] h-[140px] rounded-[16px] overflow-hidden" style={{ background: 'rgb(var(--muted) / 0.08)' }}>
+<ProductImage src={p.image_url} alt={p.name} className="w-full h-full" />
+</div>
+<p className="mt-2 text-[9px] font-semibold uppercase tracking-[0.14em] truncate" style={{ color: 'rgb(var(--ink, var(--gold)))' }}>
+{p.shop_name}
+</p>
+<p className="text-[11px] text-[rgb(var(--muted))] leading-snug line-clamp-2">{p.name}</p>
+<p className="text-[12px] font-medium mt-0.5" style={{ color: 'rgb(var(--ink, var(--gold)))' }}>{fmtMMK(p.price_mmk)}</p>
+</button>
+))}
+</div>
+<p className="text-[10px] text-[rgb(var(--muted))] mt-3">{L('Sold by independent sellers. Suggestions only, not medical advice.', 'သီးခြား ရောင်းသူများ ရောင်းချပါတယ်။ အကြံပြုချက်သာ ဖြစ်ပါတယ်။')}</p>
+{open && (
+<Suspense fallback={null}>
+<ProductSheet product={open} isMine={false} onClose={() => setOpen(null)} onOrdered={() => {}} />
+</Suspense>
+)}
+</div>
+);
+}
 
 return (
 <div className="p-5 rounded-2xl" style={{ ...cardStyle, border: '1px solid rgb(var(--gold) / 0.3)' }}>

@@ -11,6 +11,27 @@ import { saveMorph } from '../../lib/morphStore';
 import { Sparkles, Lock, Loader2, Download, Share2, RefreshCw, Crown } from 'lucide-react';
 
 const CONSENT_KEY = 'ptn_morph_ok';
+// What the AI changes (kept in sync with the numbered list in app/api/ai/morph/route.ts)
+const CHANGES: Record<'male' | 'female', { k: string; en: [string, string]; my: [string, string] }[]> = {
+male: [
+{ k: 'face', en: ['Face', 'Leaner, less puffy'], my: ['မျက်နှာ', 'ပိုသွယ်၊ ဖောင်းမှု လျော့'] },
+{ k: 'jaw', en: ['Jawline', 'Sharp and defined, ear to chin'], my: ['မေးရိုး', 'နားကနေ မေးစေ့ထိ ထင်ရှား'] },
+{ k: 'cheek', en: ['Cheekbones', 'Visible, with a slight hollow'], my: ['ပါးရိုး', 'ထင်ရှား၊ အောက်က နည်းနည်းချိုင့်'] },
+{ k: 'eyes', en: ['Eyes', 'Hunter eyes, less lid showing'], my: ['မျက်လုံး', 'Hunter eyes၊ မျက်ခွံ နည်းနည်းပဲ မြင်ရ'] },
+{ k: 'brows', en: ['Brows', 'Thicker, straighter, lower'], my: ['မျက်ခုံး', 'ပိုထူ၊ ပိုဖြောင့်၊ ပိုနိမ့်'] },
+{ k: 'skin', en: ['Skin', 'Clear and even, real texture'], my: ['အသားအရေ', 'ကြည်လင်ညီညာ၊ သဘာဝ'] },
+],
+female: [
+{ k: 'face', en: ['Face', 'Leaner and more sculpted'], my: ['မျက်နှာ', 'ပိုသွယ်ပြီး ပုံကျ'] },
+{ k: 'cheek', en: ['Cheekbones', 'Higher, soft contour'], my: ['ပါးရိုး', 'ပိုမြင့်၊ သဘာဝ contour'] },
+{ k: 'jaw', en: ['Jaw & chin', 'Refined, still soft'], my: ['မေးရိုးနဲ့ မေးစေ့', 'သပ်ရပ်ပြီး နူးညံ့'] },
+{ k: 'eyes', en: ['Eyes', 'Lifted almond, bright'], my: ['မျက်လုံး', 'ဗာဒံပုံ၊ အပေါ်နည်းနည်းကော့'] },
+{ k: 'brows', en: ['Brows', 'Fuller, soft natural arch'], my: ['မျက်ခုံး', 'ပိုထူ၊ သဘာဝ ကွေး'] },
+{ k: 'lips', en: ['Lips', 'Slightly fuller, defined'], my: ['နှုတ်ခမ်း', 'နည်းနည်း ပိုပြည့်'] },
+{ k: 'skin', en: ['Skin', 'Clear, glowing, real texture'], my: ['အသားအရေ', 'ကြည်လင် တောက်ပ'] },
+],
+};
+
 const STEPS = ['Reading your face...', 'Clearing skin...', 'Leaning out the jawline...', 'Shaping eyes and brows...', 'Final touches...'];
 
 function Compare({ before, after }: { before: string; after: string }) {
@@ -43,8 +64,8 @@ return () => clearInterval(id);
 return (
 <div
 ref={box}
-className="relative w-full rounded-2xl overflow-hidden select-none touch-none"
-style={{ aspectRatio: '3 / 4', background: '#000' }}
+className="relative w-full rounded-[28px] overflow-hidden select-none touch-none"
+style={{ aspectRatio: '3 / 4', background: '#000', boxShadow: '0 24px 50px rgb(0 0 0 / 0.45)' }}
 onPointerDown={e => {
 dragging.current = true;
 (e.target as HTMLElement).setPointerCapture?.(e.pointerId);
@@ -99,6 +120,7 @@ const [before, setBefore] = useState<string | null>(null);
 const [error, setError] = useState('');
 const [left, setLeft] = useState<number | null>(null);
 const [step, setStep] = useState(0);
+const [mode, setMode] = useState<'before' | 'compare' | 'after'>('after');
 
 useEffect(() => {
 if (state !== 'loading') return;
@@ -170,12 +192,12 @@ else save();
 /* ---------- locked (free + trial) ---------- */
 if (!canMorph) {
 return (
-<div className="rounded-3xl p-5" style={cardStyle}>
+<div className="rounded-[32px] p-5" style={cardStyle}>
 <div className="flex items-center gap-2 mb-3">
 <Sparkles className="w-4 h-4 text-[rgb(var(--gold))]" />
 <span className="text-[10px] tracking-[0.25em] text-[rgb(var(--gold))] uppercase font-semibold">{t('Your best version')}</span>
 </div>
-<div className="relative rounded-2xl overflow-hidden mb-4" style={{ aspectRatio: '3 / 4' }}>
+<div className="relative rounded-[28px] overflow-hidden mb-4" style={{ aspectRatio: '3 / 4' }}>
 {/* eslint-disable-next-line @next/next/no-img-element */}
 <img src={photo} alt="" className="absolute inset-0 w-full h-full object-cover scale-110" style={{ filter: 'blur(22px) brightness(1.15) saturate(1.2)' }} />
 <div className="absolute inset-0" style={{ background: 'radial-gradient(circle at 50% 40%, rgb(var(--gold) / 0.35), transparent 65%)' }} />
@@ -191,7 +213,7 @@ return (
 </p>
 </div>
 </div>
-<button onClick={onGoPremium} className="w-full flex items-center justify-center gap-2 font-semibold py-4 rounded-2xl text-[15px]" style={primaryBtn}>
+<button onClick={onGoPremium} className="w-full flex items-center justify-center gap-2 font-semibold py-4 rounded-full text-[15px]" style={primaryBtn}>
 <Crown className="w-4 h-4" /> {onTrial ? t('Unlock with paid Premium') : t('Unlock my best version')}
 </button>
 {onTrial && <p className="text-[11px] text-[rgb(var(--muted))] text-center mt-2">{t('The morph is for paid Premium members. Your trial includes everything else.')}</p>}
@@ -201,7 +223,7 @@ return (
 
 /* ---------- paid ---------- */
 return (
-<div className="rounded-3xl p-5" style={cardStyle}>
+<div className="rounded-[32px] p-5" style={cardStyle}>
 <div className="flex items-center justify-between mb-3">
 <span className="flex items-center gap-2">
 <Sparkles className="w-4 h-4 text-[rgb(var(--gold))]" />
@@ -212,22 +234,77 @@ return (
 
 {state === 'done' && result && before ? (
 <>
+{/* Before / Compare / After (like the 3D / AR switch) */}
+<div className="flex justify-end mb-3">
+<div className="inline-flex rounded-full p-1" style={{ background: 'rgb(var(--muted) / 0.14)', border: '1px solid rgb(var(--muted) / 0.14)' }}>
+{(
+[
+['before', L('Before', 'အရင်')],
+['compare', '⇆'],
+['after', L('After', 'အခု')],
+] as const
+).map(([k, label]) => (
+<button
+key={k}
+onClick={() => setMode(k)}
+className="rounded-full px-3.5 py-1.5 text-[12px] font-semibold transition-all"
+style={mode === k ? { background: 'rgb(var(--gold))', color: 'rgb(var(--bg))' } : { color: 'rgb(var(--muted-hover))' }}
+>
+{label}
+</button>
+))}
+</div>
+</div>
+<div className="relative mx-auto" style={{ maxWidth: 360 }}>
+{mode === 'compare' ? (
 <Compare before={before} after={result} />
-<p className="text-[11px] text-[rgb(var(--muted))] text-center mt-2">{t('Drag to compare')}</p>
-<div className="grid grid-cols-3 gap-2 mt-4">
-<button onClick={share} className="flex flex-col items-center gap-1 rounded-xl py-3 text-[11px] font-semibold" style={primaryBtn}>
+) : (
+<div className="relative w-full rounded-[28px] overflow-hidden" style={{ aspectRatio: '3 / 4', boxShadow: '0 24px 50px rgb(0 0 0 / 0.45)' }}>
+{/* eslint-disable-next-line @next/next/no-img-element */}
+<img src={mode === 'after' ? result : before} alt={mode === 'after' ? 'Your best version' : 'Now'} className="absolute inset-0 w-full h-full object-cover" />
+<span
+className="absolute bottom-3 left-3 text-[10px] font-semibold tracking-[0.15em] uppercase rounded-full px-3 py-1"
+style={mode === 'after' ? { background: 'rgb(var(--gold))', color: 'rgb(var(--bg))' } : { background: 'rgb(0 0 0 / 0.6)', color: '#fff' }}
+>
+{mode === 'after' ? t('Your potential') : t('Now')}
+</span>
+</div>
+)}
+{/* pedestal */}
+<div aria-hidden className="mx-auto mt-2 h-6 rounded-[50%]" style={{ width: '82%', background: 'radial-gradient(closest-side, rgb(var(--gold) / 0.28), transparent)' }} />
+</div>
+<p className="text-[11px] text-[rgb(var(--muted))] text-center">{mode === 'compare' ? t('Drag to compare') : L('Tap ⇆ to compare side by side', 'ဘေးချင်းယှဉ်ဖို့ ⇆ ကို နှိပ်ပါ')}</p>
+
+{/* What changed (like "Your look") */}
+<div className="mt-5 rounded-[24px] p-4" style={{ background: 'rgb(var(--muted) / 0.07)', border: '1px solid rgb(var(--muted) / 0.12)' }}>
+<p className="text-[10px] tracking-[0.24em] uppercase font-semibold text-[rgb(var(--muted))] mb-2">{L('What changed', 'ဘာတွေ ပြောင်းလဲလဲ')}</p>
+{CHANGES[gender].map((c, i) => (
+<div key={c.k} className="flex items-center gap-3 py-2.5" style={i ? { borderTop: '1px solid rgb(var(--muted) / 0.1)' } : undefined}>
+<span className="w-8 h-8 rounded-full flex items-center justify-center text-[12px] font-bold flex-shrink-0" style={{ background: 'rgb(var(--gold) / 0.14)', color: 'rgb(var(--gold))' }}>
+{i + 1}
+</span>
+<span className="flex-1 min-w-0">
+<span className="block text-[11px] font-semibold uppercase tracking-[0.12em] text-[rgb(var(--gold))]">{lang === 'my' ? c.my[0] : c.en[0]}</span>
+<span className="block text-[13px] text-[rgb(var(--muted-hover))]">{lang === 'my' ? c.my[1] : c.en[1]}</span>
+</span>
+</div>
+))}
+</div>
+
+<div className="flex items-center gap-2.5 mt-4">
+<button onClick={share} className="flex-1 flex items-center justify-center gap-2 rounded-full py-4 text-[14px] font-semibold" style={primaryBtn}>
 <Share2 className="w-4 h-4" /> {t('Share')}
 </button>
-<button onClick={save} className="flex flex-col items-center gap-1 rounded-xl py-3 text-[11px]" style={{ background: 'rgb(var(--muted) / 0.12)', color: 'rgb(var(--muted-hover))' }}>
-<Download className="w-4 h-4" /> {t('Save')}
+<button onClick={save} aria-label={t('Save')} className="w-[52px] h-[52px] rounded-full flex items-center justify-center" style={{ background: 'rgb(var(--muted) / 0.14)', color: 'rgb(var(--muted-hover))' }}>
+<Download className="w-5 h-5" />
 </button>
-<button onClick={run} className="flex flex-col items-center gap-1 rounded-xl py-3 text-[11px]" style={{ background: 'rgb(var(--muted) / 0.12)', color: 'rgb(var(--muted-hover))' }}>
-<RefreshCw className="w-4 h-4" /> {t('Again')}
+<button onClick={run} aria-label={t('Again')} className="w-[52px] h-[52px] rounded-full flex items-center justify-center" style={{ background: 'rgb(var(--muted) / 0.14)', color: 'rgb(var(--muted-hover))' }}>
+<RefreshCw className="w-5 h-5" />
 </button>
 </div>
 </>
 ) : state === 'loading' ? (
-<div className="relative rounded-2xl overflow-hidden" style={{ aspectRatio: '3 / 4' }}>
+<div className="relative rounded-[28px] overflow-hidden" style={{ aspectRatio: '3 / 4' }}>
 {/* eslint-disable-next-line @next/next/no-img-element */}
 <img src={before ?? photo} alt="" className="absolute inset-0 w-full h-full object-cover" />
 <div className="absolute inset-0" style={{ background: 'linear-gradient(180deg, rgb(0 0 0 / 0.2), rgb(0 0 0 / 0.65))' }} />
@@ -254,7 +331,7 @@ localStorage.setItem(CONSENT_KEY, '1');
 }
 run();
 }}
-className="w-full font-semibold py-3.5 rounded-xl text-sm"
+className="w-full font-semibold py-4 rounded-full text-sm"
 style={primaryBtn}
 >
 {t('I agree, show me')}
@@ -265,7 +342,7 @@ style={primaryBtn}
 </div>
 ) : (
 <>
-<div className="relative rounded-2xl overflow-hidden mb-4" style={{ aspectRatio: '3 / 4' }}>
+<div className="relative rounded-[28px] overflow-hidden mb-4" style={{ aspectRatio: '3 / 4' }}>
 {/* eslint-disable-next-line @next/next/no-img-element */}
 <img src={photo} alt="" className="absolute inset-0 w-full h-full object-cover" />
 <div className="absolute inset-0" style={{ background: 'linear-gradient(180deg, transparent 50%, rgb(0 0 0 / 0.7))' }} />
@@ -274,7 +351,7 @@ style={primaryBtn}
 </p>
 </div>
 {error && <p className="text-xs text-[rgb(var(--err))] mb-3">{error}</p>}
-<button onClick={run} className="w-full flex items-center justify-center gap-2 font-semibold py-4 rounded-2xl text-[15px]" style={primaryBtn}>
+<button onClick={run} className="w-full flex items-center justify-center gap-2 font-semibold py-4 rounded-full text-[15px]" style={primaryBtn}>
 <Sparkles className="w-4 h-4" /> {t('Show my best version')}
 </button>
 </>

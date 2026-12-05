@@ -15,20 +15,23 @@ import { listSkinPhotos, beforeAfter, type SkinPhoto } from '../../lib/skinPhoto
 import { CITIES, CITY_KEYS } from '../../lib/uv';
 import { ProductImage, type Product } from './shopShared';
 import type { SkinStep, SkinCompare } from '../api/ai/skin/route';
-import { Baby, Wallet, Sun, Moon, Check, Flame, Camera, Share2, Trophy, TrendingDown, Sparkles, Lock, ShoppingBag } from 'lucide-react';
+import { Baby, Wallet, Sun, Moon, Check, Flame, Camera, Share2, Trophy, TrendingDown, Sparkles, Lock, ShoppingBag, ChevronRight } from 'lucide-react';
 import { track } from '../../lib/track';
 
 const ProductSheet = lazy(() => import('./Marketplace').then(m => ({ default: m.ProductSheet })));
 
 const ACC = 'rgb(var(--gold))';
 const ACC_INK = 'rgb(var(--bg))';
-const GOOD = '#5BD69A';
+const GOOD = '#1F9D6A';
+// Editorial paper cards (inside SkinStudio's .editorial scope)
 const card: React.CSSProperties = {
-background: 'rgb(var(--surface) / 0.5)',
-border: '1px solid rgb(var(--muted) / 0.14)',
-backdropFilter: 'blur(10px)',
+background: 'rgb(var(--surface))',
+border: '1px solid rgb(var(--muted) / 0.12)',
+boxShadow: '0 1px 2px rgb(0 0 0 / 0.04), 0 10px 28px rgb(0 0 0 / 0.05)',
 };
-const accCard: React.CSSProperties = { ...card, border: '1px solid rgb(var(--gold) / 0.4)', background: 'linear-gradient(160deg, rgb(var(--gold) / 0.08), rgb(var(--surface) / 0.45))' };
+const accCard: React.CSSProperties = card;
+const INK_BTN: React.CSSProperties = { background: 'rgb(var(--ink))', color: 'rgb(var(--bg))' };
+const INK = 'rgb(var(--ink))';
 const DAY = 24 * 3600 * 1000;
 const MM = 6.5 * 3600 * 1000; // Myanmar time offset
 const mmDate = (ms: number) => new Date(ms + MM).toISOString().slice(0, 10);
@@ -99,7 +102,7 @@ else track('skin_prefs', { mom: !!merged.mom, budget: !!merged.budget, uv: merge
 const row = 'flex items-center gap-3 px-4 py-3.5';
 const line = { borderTop: '1px solid rgb(var(--muted) / 0.1)' };
 return (
-<div className="rounded-2xl overflow-hidden" style={{ ...card, opacity: busy ? 0.8 : 1 }}>
+<div className="rounded-[24px] overflow-hidden" style={{ ...card, opacity: busy ? 0.8 : 1 }}>
 <p className="px-4 pt-3.5 text-[10px] tracking-[0.2em] text-[rgb(var(--muted))] uppercase">{L('Made for you', 'သင့်အတွက်')}</p>
 <div className={row}>
 <Baby className="w-4 h-4 flex-shrink-0" style={{ color: ACC }} />
@@ -136,7 +139,7 @@ return (
 <select
 value={acc.city ?? 'yangon'}
 onChange={e => save({ city: e.target.value })}
-className="w-full rounded-xl px-3 py-2.5 text-[rgb(var(--gold))]"
+className="w-full rounded-full px-4 py-2.5 text-[rgb(var(--ink))]"
 style={{ background: 'rgb(var(--surface) / 0.6)', border: '1px solid rgb(var(--muted) / 0.2)', fontSize: 16 }}
 >
 {CITY_KEYS.map(k => (
@@ -207,18 +210,16 @@ const found = picks.filter(p => p.product);
 if (found.length < 2) return null;
 const missing = picks.filter(p => !p.product);
 
+const checks: string[] = [
+L('Matches your skin scan', 'သင့် skin scan နဲ့ ကိုက်ညီ'),
+...(avoid?.length ? [L('Safe in pregnancy & breastfeeding', 'ကိုယ်ဝန်ဆောင်/နို့တိုက်ချိန် ဘေးကင်း')] : []),
+...(budget && total <= BUDGET_MMK ? [L(`Under your ${fmtMMK(BUDGET_MMK)} budget`, `${fmtMMK(BUDGET_MMK)} ဘတ်ဂျက်အောက်`)] : []),
+];
+
 return (
-<div className="rounded-2xl p-5 space-y-3" style={accCard}>
-<div className="flex items-center gap-2">
-<ShoppingBag className="w-4 h-4" style={{ color: ACC }} />
-<span className="font-display text-base font-semibold text-[rgb(var(--gold))]">
-{budget ? L('Your budget routine', 'သင့် ချွေတာ routine') : L('Your routine, ready to buy', 'သင့် routine၊ ဝယ်ဖို့ အဆင်သင့်')}
-</span>
-</div>
-<p className="text-[12px] text-[rgb(var(--muted-hover))]">
-{L('The lowest-priced product in the Shop for each step of your routine.', 'သင့် routine အဆင့်တိုင်းအတွက် Shop ထဲက ဈေးအသက်သာဆုံး ပစ္စည်း။')}
-</p>
-<div className="space-y-2">
+<div className="rounded-[24px] p-5" style={accCard}>
+<p className="eyebrow">{budget ? L('Your budget routine', 'သင့် ချွေတာ routine') : L('Your routine', 'သင့် routine')}</p>
+<div className="mt-3 space-y-2.5">
 {found.map(({ type, product }) => (
 <button
 key={type}
@@ -226,36 +227,55 @@ onClick={() => {
 track('pick_open', { where: 'skin_routine', concern: type });
 setOpen(product);
 }}
-className="w-full flex items-center gap-3 rounded-xl p-2 text-left"
-style={{ background: 'rgb(var(--muted) / 0.08)' }}
+className="w-full flex items-center gap-3 text-left"
 >
-<div className="w-12 h-12 rounded-lg overflow-hidden flex-shrink-0">
+<div className="w-[68px] h-[68px] rounded-[16px] overflow-hidden flex-shrink-0" style={{ background: 'rgb(var(--muted) / 0.08)' }}>
 <ProductImage src={product!.image_url} alt={product!.name} className="w-full h-full" />
 </div>
 <div className="min-w-0 flex-1">
-<p className="text-[10px] uppercase tracking-wide" style={{ color: ACC }}>
-{lang === 'my' ? TYPE_NAME[type][1] : TYPE_NAME[type][0]}
+<p className="text-[10px] font-semibold uppercase tracking-[0.14em] truncate" style={{ color: INK }}>
+{product!.shop_name}
 </p>
-<p className="text-[13px] text-[rgb(var(--muted-hover))] leading-snug line-clamp-1">{product!.name}</p>
-<p className="text-[10px] text-[rgb(var(--muted))] truncate">{product!.shop_name}</p>
+<p className="text-[12px] text-[rgb(var(--muted))] leading-snug line-clamp-1">
+{lang === 'my' ? TYPE_NAME[type][1] : TYPE_NAME[type][0]} · {product!.name}
+</p>
+<p className="text-[14px] font-medium mt-0.5" style={{ color: INK }}>{fmtMMK(product!.price_mmk)}</p>
 </div>
-<p className="font-display text-sm font-semibold text-[rgb(var(--gold))] flex-shrink-0">{fmtMMK(product!.price_mmk)}</p>
+<ChevronRight className="w-4 h-4 flex-shrink-0 text-[rgb(var(--muted))]" />
 </button>
 ))}
 </div>
-<div className="flex items-center justify-between rounded-xl px-3 py-2.5" style={{ background: 'rgb(var(--muted) / 0.08)' }}>
-<span className="text-[13px] text-[rgb(var(--muted-hover))]">{L('Total to start', 'စတင်ရန် စုစုပေါင်း')}</span>
-<span className="font-display text-lg font-semibold text-[rgb(var(--gold))]">{fmtMMK(total)}</span>
-</div>
-{budget && (
-<p className="text-[12px]" style={{ color: total <= BUDGET_MMK ? GOOD : 'rgb(var(--err))' }}>
-{total <= BUDGET_MMK
-? L(`✓ Under your ${fmtMMK(BUDGET_MMK)} budget`, `✓ ${fmtMMK(BUDGET_MMK)} ဘတ်ဂျက်အောက်`)
-: L(`${fmtMMK(total - BUDGET_MMK)} over budget — start with the cleanser and sunscreen first.`, `ဘတ်ဂျက်ထက် ${fmtMMK(total - BUDGET_MMK)} ကျော်တယ် — မျက်နှာသစ်နဲ့ နေကာကို အရင်စပါ။`)}
+
+<div className="mt-4 pt-4 space-y-2" style={{ borderTop: '1px solid rgb(var(--muted) / 0.15)' }}>
+<p className="eyebrow">{L('Fit for you', 'သင်နဲ့ ကိုက်ညီမှု')}</p>
+{checks.map(c => (
+<p key={c} className="flex items-center gap-2 text-[12px] text-[rgb(var(--muted-hover))]">
+<span className="w-4 h-4 rounded-full flex items-center justify-center" style={{ border: `1.5px solid ${INK}` }}>
+<Check className="w-2.5 h-2.5" style={{ color: INK }} />
+</span>
+{c}
+</p>
+))}
+{budget && total > BUDGET_MMK && (
+<p className="text-[12px]" style={{ color: 'rgb(var(--err))' }}>
+{L(`${fmtMMK(total - BUDGET_MMK)} over budget — start with the cleanser and sunscreen.`, `ဘတ်ဂျက်ထက် ${fmtMMK(total - BUDGET_MMK)} ကျော် — မျက်နှာသစ်နဲ့ နေကာကို အရင်စပါ။`)}
 </p>
 )}
+</div>
+
+<button
+onClick={() => {
+track('pick_open', { where: 'skin_routine', concern: 'all' });
+setOpen(found[0].product);
+}}
+className="mt-4 w-full flex items-center justify-center gap-2 font-semibold py-4 rounded-full text-sm"
+style={INK_BTN}
+>
+{L('Shop the routine', 'Routine ကို ဝယ်မယ်')} · {fmtMMK(total)}
+<ShoppingBag className="w-4 h-4" />
+</button>
 {missing.length > 0 && (
-<p className="text-[11px] text-[rgb(var(--muted))]">
+<p className="text-[11px] text-[rgb(var(--muted))] mt-2 text-center">
 {L('Not in the Shop yet', 'Shop မှာ မရှိသေး')}: {missing.map(m => (lang === 'my' ? TYPE_NAME[m.type][1] : TYPE_NAME[m.type][0])).join(', ')}
 </p>
 )}
@@ -359,10 +379,10 @@ const values = [0, ...series.map(r => r.compare!.patches)];
 const labels = [L('Start', 'စ'), ...series.map(r => new Date(r.created_at).toLocaleDateString(undefined, { day: 'numeric', month: 'short' }))];
 
 return (
-<div className="rounded-2xl p-5 space-y-3" style={accCard}>
+<div className="rounded-[24px] p-5 space-y-3" style={accCard}>
 <div className="flex items-center gap-2">
 <TrendingDown className="w-4 h-4" style={{ color: ACC }} />
-<span className="font-display text-base font-semibold text-[rgb(var(--gold))]">{L('Dark patches tracker', 'တင်းကွက် စောင့်ကြည့်ခြင်း')}</span>
+<span className="serif text-[24px] leading-tight" style={{ color: INK }}>{L('Dark patches tracker', 'တင်းကွက် စောင့်ကြည့်ခြင်း')}</span>
 </div>
 {!latest ? (
 <p className="text-[12px] text-[rgb(var(--muted-hover))] leading-relaxed">
@@ -643,10 +663,10 @@ setShareMsg(L('Saved to your downloads.', 'Download ထဲ သိမ်းပြ
 /* ---- not on Potentia Skin: the offer ---- */
 if (!paid) {
 return (
-<div className="rounded-2xl p-5 space-y-3" style={accCard}>
+<div className="rounded-[24px] p-5 space-y-3" style={accCard}>
 <div className="flex items-center gap-2">
 <Trophy className="w-4 h-4" style={{ color: ACC }} />
-<span className="font-display text-base font-semibold text-[rgb(var(--gold))]">{L('30-day Glow Challenge', '၃၀ ရက် Glow Challenge')}</span>
+<span className="serif text-[24px] leading-tight" style={{ color: INK }}>{L('30-day Glow Challenge', '၃၀ ရက် Glow Challenge')}</span>
 </div>
 <ul className="space-y-1.5 text-[13px] text-[rgb(var(--muted-hover))]">
 {[
@@ -659,7 +679,7 @@ L('See your dark patches fade, then share your before & after', 'တင်းက
 </li>
 ))}
 </ul>
-<button onClick={onGoSkin} className="w-full font-semibold py-3.5 rounded-xl text-sm" style={{ background: ACC, color: ACC_INK }}>
+<button onClick={onGoSkin} className="w-full font-semibold py-4 rounded-full text-sm" style={INK_BTN}>
 {L(`Start with Potentia Skin · 1 month ${fmtMMK(planMmk('skin_1month'))}`, `Potentia Skin ၁ လ ${fmtMMK(planMmk('skin_1month'))} နဲ့ စမယ်`)}
 </button>
 </div>
@@ -669,10 +689,10 @@ L('See your dark patches fade, then share your before & after', 'တင်းက
 /* ---- not started (or long finished) ---- */
 if (!running && !finished) {
 return (
-<div className="rounded-2xl p-5 space-y-3" style={accCard}>
+<div className="rounded-[24px] p-5 space-y-3" style={accCard}>
 <div className="flex items-center gap-2">
 <Trophy className="w-4 h-4" style={{ color: ACC }} />
-<span className="font-display text-base font-semibold text-[rgb(var(--gold))]">{L('30-day Glow Challenge', '၃၀ ရက် Glow Challenge')}</span>
+<span className="serif text-[24px] leading-tight" style={{ color: INK }}>{L('30-day Glow Challenge', '၃၀ ရက် Glow Challenge')}</span>
 </div>
 <p className="text-[13px] text-[rgb(var(--muted-hover))] leading-relaxed">
 {L(
@@ -680,7 +700,7 @@ return (
 '၃၀ ရက် routine လိုက်လုပ်၊ နေ့တိုင်း အမှတ်ခြစ်၊ အပတ်တိုင်း scan။ ရက် ၃၀ ပြည့်ရင် before & after၊ အသားအရေ အသက်အသစ်နဲ့ share လို့ရတဲ့ ကတ် ရမယ်။'
 )}
 </p>
-<button onClick={begin} disabled={busy} className="w-full font-semibold py-3.5 rounded-xl text-sm disabled:opacity-60" style={{ background: ACC, color: ACC_INK }}>
+<button onClick={begin} disabled={busy} className="w-full font-semibold py-4 rounded-full text-sm disabled:opacity-60" style={INK_BTN}>
 {L('Start my challenge today', 'ဒီနေ့ စမယ်')}
 </button>
 </div>
@@ -690,11 +710,11 @@ return (
 /* ---- running ---- */
 if (running) {
 return (
-<div className="rounded-2xl p-5 space-y-4" style={accCard}>
+<div className="rounded-[24px] p-5 space-y-4" style={accCard}>
 <div className="flex items-center justify-between">
 <span className="flex items-center gap-2">
 <Trophy className="w-4 h-4" style={{ color: ACC }} />
-<span className="font-display text-base font-semibold text-[rgb(var(--gold))]">{L('Glow Challenge', 'Glow Challenge')}</span>
+<span className="serif text-[24px] leading-tight" style={{ color: INK }}>{L('Glow Challenge', 'Glow Challenge')}</span>
 </span>
 <span className="text-[13px] font-semibold" style={{ color: ACC }}>
 {L(`Day ${day} of ${LENGTH}`, `ရက် ${day} / ${LENGTH}`)}
@@ -716,8 +736,8 @@ return (
 <button
 key={k}
 onClick={() => tick(k)}
-className="flex items-center justify-center gap-2 rounded-xl py-3 text-[13px] font-semibold transition-all"
-style={on ? { background: ACC, color: ACC_INK } : { border: '1px solid rgb(var(--gold) / 0.5)', color: 'rgb(var(--muted-hover))' }}
+className="flex items-center justify-center gap-2 rounded-full py-3 text-[13px] font-semibold transition-all"
+style={on ? INK_BTN : { border: '1px solid rgb(var(--ink) / 0.22)', color: INK }}
 >
 {on ? <Check className="w-4 h-4" /> : <Icon className="w-4 h-4" />} {label}
 </button>
@@ -782,10 +802,10 @@ ok
 /* ---- finished: results + share ---- */
 const needFinal = !scans.some(s => scanDay(Date.parse(s.created_at)) >= LENGTH - 3);
 return (
-<div className="rounded-2xl p-5 space-y-4" style={accCard}>
+<div className="rounded-[24px] p-5 space-y-4" style={accCard}>
 <div className="flex items-center gap-2">
 <Trophy className="w-4 h-4" style={{ color: ACC }} />
-<span className="font-display text-base font-semibold text-[rgb(var(--gold))]">{L('You finished the Glow Challenge! 🎉', 'Glow Challenge ပြီးပါပြီ! 🎉')}</span>
+<span className="serif text-[24px] leading-tight" style={{ color: INK }}>{L('You finished the Glow Challenge! 🎉', 'Glow Challenge ပြီးပါပြီ! 🎉')}</span>
 </div>
 {needFinal ? (
 <p className="flex items-center gap-2 text-[13px] font-medium" style={{ color: ACC }}>
@@ -804,13 +824,13 @@ return (
 </div>
 ))}
 </div>
-<button onClick={share} className="w-full flex items-center justify-center gap-2 font-semibold py-3.5 rounded-xl text-sm" style={{ background: ACC, color: ACC_INK }}>
+<button onClick={share} className="w-full flex items-center justify-center gap-2 font-semibold py-4 rounded-full text-sm" style={INK_BTN}>
 <Share2 className="w-4 h-4" /> {L('Share my before & after', 'Before & after ကို share မယ်')}
 </button>
 {shareMsg && <p className="text-[11px] text-[rgb(var(--muted))] text-center">{shareMsg}</p>}
 </>
 )}
-<button onClick={begin} disabled={busy} className="w-full rounded-xl py-3 text-[13px] font-medium disabled:opacity-60" style={{ border: '1px solid rgb(var(--gold) / 0.5)', color: ACC }}>
+<button onClick={begin} disabled={busy} className="w-full rounded-full py-3.5 text-[13px] font-medium disabled:opacity-60" style={{ border: '1px solid rgb(var(--ink) / 0.25)', color: INK }}>
 {L('Start a new 30 days', 'ရက် ၃၀ အသစ် စမယ်')}
 </button>
 </div>

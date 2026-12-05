@@ -25,12 +25,15 @@ import { Camera, ImagePlus, Loader2, Lock, Sparkles, Sun, Moon, Clock, TrendingD
 // follows the app colour the user picks in Settings
 const ACC = 'rgb(var(--gold))';
 const ACC_INK = 'rgb(var(--bg))';
+// Editorial look (Her Fashion): white paper cards on cream, ink buttons. Lives inside the .editorial scope.
 const card: React.CSSProperties = {
-background: 'rgb(var(--surface) / 0.5)',
-border: '1px solid rgb(var(--muted) / 0.14)',
-backdropFilter: 'blur(10px)',
+background: 'rgb(var(--surface))',
+border: '1px solid rgb(var(--muted) / 0.12)',
+boxShadow: '0 1px 2px rgb(0 0 0 / 0.04), 0 10px 28px rgb(0 0 0 / 0.05)',
 };
-const accCard: React.CSSProperties = { ...card, border: '1px solid rgb(var(--gold) / 0.4)', background: 'linear-gradient(160deg, rgb(var(--gold) / 0.08), rgb(var(--surface) / 0.45))' };
+const accCard: React.CSSProperties = card;
+const INK_BTN: React.CSSProperties = { background: 'rgb(var(--ink))', color: 'rgb(var(--bg))' };
+const fmtDay = (iso: string, lang: string) => new Date(iso).toLocaleDateString(lang === 'my' ? 'my-MM' : 'en-GB', { day: 'numeric', month: 'short' });
 
 type Access = SkinAccess;
 type PrevScan = { created_at: string; maps: Partial<Record<MapKey, number>>; skin_age: number | null; score: number | null };
@@ -98,6 +101,7 @@ const videoRef = useRef<HTMLVideoElement | null>(null);
 const streamRef = useRef<MediaStream | null>(null);
 const [camOn, setCamOn] = useState(false);
 const [tick, setTick] = useState(0); // bumps after each scan so the tracker and challenge reload
+const [savedAt, setSavedAt] = useState<string | null>(null); // the report shown is from an earlier scan
 
 const stopCam = () => {
 streamRef.current?.getTracks().forEach(t => t.stop());
@@ -224,10 +228,18 @@ if (!session) return;
 setUid(session.user.id);
 const [{ data: p }, { data: last }] = await Promise.all([
 supabase.from('profiles').select('gender').eq('id', session.user.id).single(),
-supabase.from('skin_scans').select('created_at, maps, skin_age, score').eq('user_id', session.user.id).order('created_at', { ascending: false }).limit(1),
+supabase.from('skin_scans').select('created_at, maps, skin_age, score, report').eq('user_id', session.user.id).order('created_at', { ascending: false }).limit(1),
 ]);
 if (p?.gender === 'male' || p?.gender === 'female') setGender(p.gender);
-if (last && last[0]) setPrev(last[0] as PrevScan);
+if (last && last[0]) {
+setPrev(last[0] as PrevScan);
+// show her last report straight away, so the routine is there every day without scanning again
+const r = (last[0] as { report?: SkinReport | null }).report;
+if (r && typeof r.score === 'number') {
+setReport(r);
+setSavedAt((last[0] as { created_at: string }).created_at);
+}
+}
 await loadAccess();
 })();
 }, []);
@@ -236,6 +248,7 @@ const run = async (input: File | string | undefined) => {
 if (!input) return;
 setError('');
 setReport(null);
+setSavedAt(null);
 setAging(null);
 setMaps(null);
 setStatus('reading');
@@ -349,30 +362,25 @@ ai: { sub: { skin: report.score } },
 
 /* ---------------- UI ---------------- */
 return (
-<div className="space-y-5 font-body max-w-xl mx-auto">
-{/* header */}
-<div className="p-5 rounded-2xl" style={accCard}>
-<div className="flex items-center gap-2 mb-1.5">
-<Sparkles className="w-4 h-4" style={{ color: ACC }} />
-<span className="text-[10px] tracking-[0.3em] uppercase" style={{ color: ACC }}>
-Potentia Skin
-</span>
-</div>
-<h2 className="font-display text-xl text-[rgb(var(--gold))] font-semibold">{L('Know your skin', 'သင့်အသားအရေကို သိပါ')}</h2>
-<p className="text-xs text-[rgb(var(--muted-hover))] mt-2 leading-relaxed">
-{L(
-'Skin maps on your own face, your skin age, your skin in 10 years, and a routine that fits you. Track it every week.',
-'သင့်မျက်နှာပေါ်မှာ အသားအရေ မြေပုံ၊ အသားအရေ အသက်၊ ၁၀ နှစ်နောက် သင့်အသားအရေ၊ သင်နဲ့ကိုက်တဲ့ routine။ အပတ်တိုင်း စောင့်ကြည့်ပါ။'
-)}
+<div className="editorial -mx-4 sm:mx-auto px-4 pt-7 pb-8 sm:rounded-[32px] space-y-5 font-body max-w-xl" style={{ borderRadius: 28 }}>
+<style>{`@import url('https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@500;600;700&display=swap');`}</style>
+{/* header: editorial masthead */}
+<div className="text-center px-2">
+<p className="eyebrow">Potentia Skin</p>
+<h2 className="serif text-[40px] leading-[1.02] mt-2" style={{ color: 'rgb(var(--ink))' }}>
+{L('Know your skin', 'သင့်အသားအရေကို သိပါ')}
+</h2>
+<p className="text-[13px] text-[rgb(var(--muted-hover))] mt-2 leading-relaxed max-w-xs mx-auto">
+{L('Maps on your own face, your skin age, and a routine that fits you.', 'သင့်မျက်နှာပေါ်က မြေပုံ၊ အသားအရေ အသက်နဲ့ သင်နဲ့ကိုက်တဲ့ routine။')}
 </p>
 {acc && acc.access !== 'none' && (
-<p className="text-[11px] mt-3" style={{ color: ACC }}>
+<span className="inline-block mt-3 rounded-full px-3 py-1 text-[11px] font-medium" style={{ background: 'rgb(var(--gold) / 0.1)', color: ACC }}>
 {acc.access === 'premium'
-? L('Included with your Premium plan', 'သင့် Premium plan မှာ ပါဝင်ပါတယ်')
+? L('Included with your plan', 'သင့် plan မှာ ပါဝင်')
 : acc.access === 'report'
-? L(`${acc.reports} full report left`, `Report အပြည့် ${acc.reports} ခု ကျန်ပါတယ်`)
+? L(`${acc.reports} full report left`, `Report အပြည့် ${acc.reports} ခု ကျန်`)
 : L(`Active until ${new Date(acc.until ?? '').toLocaleDateString()}`, `${new Date(acc.until ?? '').toLocaleDateString()} အထိ`)}
-</p>
+</span>
 )}
 </div>
 
@@ -383,12 +391,12 @@ Potentia Skin
 
 {/* birth year for skin age */}
 {paid && !acc?.birth_year && (
-<label className="block rounded-2xl p-4" style={card}>
+<label className="block rounded-[24px] p-4" style={card}>
 <span className="text-[13px] text-[rgb(var(--muted-hover))] block mb-2">{L('Your birth year (to compare your skin age)', 'မွေးနှစ် (အသားအရေ အသက်နဲ့ နှိုင်းယှဉ်ရန်)')}</span>
 <select
 defaultValue=""
 onChange={e => e.target.value && setYear(Number(e.target.value))}
-className="w-full rounded-xl px-4 py-3 text-[rgb(var(--gold))]"
+className="w-full rounded-full px-4 py-3 text-[rgb(var(--ink))]"
 style={{ background: 'rgb(var(--surface) / 0.6)', border: '1px solid rgb(var(--muted) / 0.2)', fontSize: 16 }}
 >
 <option value="">{L('Choose', 'ရွေးပါ')}</option>
@@ -456,14 +464,14 @@ style={{ borderColor: 'rgb(var(--gold))' }}
 document.body
 )}
 
-<div className="rounded-2xl p-5" style={card}>
+<div className="rounded-[24px] p-5" style={card}>
 <div className="grid grid-cols-2 gap-2">
 <button
 type="button"
 onClick={openCam}
 disabled={status === 'reading' || status === 'ai'}
-className="flex items-center justify-center gap-2 rounded-xl py-3.5 text-[13px] font-semibold disabled:opacity-60"
-style={{ background: ACC, color: ACC_INK }}
+className="flex items-center justify-center gap-2 rounded-full py-3.5 text-[13px] font-semibold disabled:opacity-60"
+style={INK_BTN}
 >
 <Camera className="w-4 h-4" /> {status === 'done' ? L('Scan again', 'ပြန် scan') : L('Take selfie', 'Selfie ရိုက်မယ်')}
 </button>
@@ -471,8 +479,8 @@ style={{ background: ACC, color: ACC_INK }}
 type="button"
 onClick={() => galleryRef.current?.click()}
 disabled={status === 'reading' || status === 'ai'}
-className="flex items-center justify-center gap-2 rounded-xl py-3.5 text-[13px] font-medium disabled:opacity-60"
-style={{ border: '1px solid rgb(var(--gold) / 0.53)', color: 'rgb(var(--muted-hover))' }}
+className="flex items-center justify-center gap-2 rounded-full py-3.5 text-[13px] font-medium disabled:opacity-60"
+style={{ border: '1px solid rgb(var(--ink) / 0.25)', color: 'rgb(var(--ink))' }}
 >
 <ImagePlus className="w-4 h-4" /> {L('Upload', 'Upload')}
 </button>
@@ -506,8 +514,9 @@ e.target.value = '';
 
 {/* maps */}
 {maps && (
-<div className="rounded-2xl p-4 space-y-3" style={card}>
-<div className="relative rounded-xl overflow-hidden" style={{ aspectRatio: `${maps.width} / ${maps.height}` }}>
+<div className="space-y-4">
+<div className="relative mx-auto" style={{ maxWidth: 340 }}>
+<div className="relative rounded-[28px] overflow-hidden" style={{ aspectRatio: `${maps.width} / ${maps.height}`, boxShadow: '0 24px 50px rgb(0 0 0 / 0.18)' }}>
 {/* eslint-disable-next-line @next/next/no-img-element */}
 <img
 src={maps.overlays[view]}
@@ -522,7 +531,10 @@ style={!paid && view !== 'spots' ? { filter: 'blur(14px)' } : undefined}
 </button>
 )}
 </div>
-<div className="flex gap-2 overflow-x-auto pb-1">
+{/* soft pedestal under the photo */}
+<div aria-hidden className="mx-auto -mt-2 h-5 rounded-[50%]" style={{ width: '78%', background: 'radial-gradient(closest-side, rgb(0 0 0 / 0.16), transparent)' }} />
+</div>
+<div className="flex gap-5 overflow-x-auto px-1" style={{ scrollbarWidth: 'none', borderBottom: '1px solid rgb(var(--muted) / 0.18)' }}>
 {(['all', ...MAP_KEYS] as (MapKey | 'all')[]).map(k => {
 const on = view === k;
 const locked = !paid && k !== 'spots';
@@ -531,11 +543,10 @@ return (
 <button
 key={k}
 onClick={() => setView(k)}
-className="flex items-center gap-1.5 whitespace-nowrap rounded-full px-3.5 py-2 text-[12px]"
+className="flex items-center gap-1.5 whitespace-nowrap pb-2.5 pt-1 text-[13px] -mb-px"
 style={{
-background: on ? 'rgb(var(--muted) / 0.2)' : 'rgb(var(--muted) / 0.08)',
-border: `1px solid ${on ? col : 'transparent'}`,
-color: 'rgb(var(--muted-hover))',
+borderBottom: `2px solid ${on ? col : 'transparent'}`,
+color: on ? 'rgb(var(--ink))' : 'rgb(var(--muted))',
 fontWeight: on ? 600 : 400,
 }}
 >
@@ -552,11 +563,11 @@ fontWeight: on ? 600 : 400,
 const ch = change(k);
 const show = paid || k === 'spots';
 return (
-<div key={k} className="rounded-xl px-3 py-2.5" style={{ background: 'rgb(var(--muted) / 0.08)' }}>
+<div key={k} className="rounded-[20px] px-4 py-3" style={card}>
 <p className="text-[11px] text-[rgb(var(--muted))]">{N(MAP_NAME[k])}</p>
-<p className="font-display text-lg font-semibold text-[rgb(var(--gold))]">{show ? `${pct(k).toFixed(1)}%` : '•••'}</p>
+<p className="serif text-[28px] leading-none mt-1" style={{ color: 'rgb(var(--ink))' }}>{show ? `${pct(k).toFixed(1)}%` : '•••'}</p>
 {show && ch != null && (
-<p className="flex items-center gap-1 text-[11px]" style={{ color: ch <= 0 ? '#5BD69A' : 'rgb(var(--err))' }}>
+<p className="flex items-center gap-1 text-[11px]" style={{ color: ch <= 0 ? '#1F9D6A' : 'rgb(var(--err))' }}>
 {ch <= 0 ? <TrendingDown className="w-3 h-3" /> : <TrendingUp className="w-3 h-3" />}
 {ch > 0 ? '+' : ''}
 {ch}% {L('since last scan', 'ယခင် scan နဲ့စာရင်')}
@@ -577,8 +588,9 @@ return (
 
 {/* locked teaser */}
 {maps && !paid && (
-<div className="rounded-2xl p-5 space-y-3" style={accCard}>
-<p className="font-display text-lg font-semibold text-[rgb(var(--gold))]">{L('See your full skin report', 'အသားအရေ report အပြည့်ကို ကြည့်ပါ')}</p>
+<div className="rounded-[24px] p-5 space-y-3" style={accCard}>
+<p className="eyebrow">{L('Your full report', 'Report အပြည့်')}</p>
+<p className="serif text-[28px] leading-tight" style={{ color: 'rgb(var(--ink))' }}>{L('See everything about your skin', 'သင့်အသားအရေ အကြောင်း အားလုံး ကြည့်ပါ')}</p>
 <ul className="space-y-1.5 text-[13px] text-[rgb(var(--muted-hover))]">
 {[
 L('Your skin age vs your real age', 'သင့်အသားအရေ အသက် နဲ့ တကယ့်အသက်'),
@@ -594,7 +606,7 @@ L('Pregnancy-safe and budget routines', 'ကိုယ်ဝန်ဆောင်
 </li>
 ))}
 </ul>
-<button onClick={onGoSkin} className="w-full font-semibold py-3.5 rounded-xl text-sm" style={{ background: ACC, color: ACC_INK }}>
+<button onClick={onGoSkin} className="w-full font-semibold py-4 rounded-full text-sm" style={INK_BTN}>
 {isGuest
 ? L('Save your account to unlock', 'ဖွင့်ရန် အကောင့် သိမ်းပါ')
 : L(`Get my full report · from ${fmtMMK(planMmk('skin_report'))}`, `Report အပြည့် ရယူရန် · ${fmtMMK(planMmk('skin_report'))} မှ`)}
@@ -605,17 +617,25 @@ L('Pregnancy-safe and budget routines', 'ကိုယ်ဝန်ဆောင်
 {/* the AI report */}
 {report && (
 <>
-<div className="rounded-2xl p-5" style={accCard}>
+{savedAt && (
+<p className="text-center text-[12px] text-[rgb(var(--muted))]">
+{L(`Your report from ${fmtDay(savedAt, lang)}`, `${fmtDay(savedAt, lang)} က report`)} ·{' '}
+<button onClick={openCam} className="underline underline-offset-2 text-[rgb(var(--ink))]">
+{L('Scan again', 'ပြန် scan')}
+</button>
+</p>
+)}
+<div className="rounded-[24px] p-6" style={accCard}>
 <div className="grid grid-cols-2 gap-4 text-center">
 <div>
-<p className="text-[11px] text-[rgb(var(--muted))] uppercase tracking-wide">{L('Skin score', 'အသားအရေ အမှတ်')}</p>
-<p className="font-display text-4xl font-semibold text-[rgb(var(--gold))]">{report.score.toFixed(1)}</p>
+<p className="eyebrow">{L('Skin score', 'အသားအရေ အမှတ်')}</p>
+<p className="serif text-[56px] leading-none mt-1" style={{ color: 'rgb(var(--ink))' }}>{report.score.toFixed(1)}</p>
 </div>
 <div>
-<p className="text-[11px] text-[rgb(var(--muted))] uppercase tracking-wide">{L('Skin age', 'အသားအရေ အသက်')}</p>
-<p className="font-display text-4xl font-semibold text-[rgb(var(--gold))]">{report.skin_age}</p>
+<p className="eyebrow">{L('Skin age', 'အသားအရေ အသက်')}</p>
+<p className="serif text-[56px] leading-none mt-1" style={{ color: ACC }}>{report.skin_age}</p>
 {age != null && (
-<p className="text-[11px]" style={{ color: report.skin_age <= age ? '#5BD69A' : 'rgb(var(--err))' }}>
+<p className="text-[11px]" style={{ color: report.skin_age <= age ? '#1F9D6A' : 'rgb(var(--err))' }}>
 {report.skin_age < age
 ? L(`${age - report.skin_age} years younger than you`, `သင့်အသက်ထက် ${age - report.skin_age} နှစ် ငယ်`)
 : report.skin_age > age
@@ -625,7 +645,7 @@ L('Pregnancy-safe and budget routines', 'ကိုယ်ဝန်ဆောင်
 )}
 </div>
 </div>
-{prev?.score != null && (
+{prev?.score != null && !savedAt && (
 <p className="text-center text-[11px] text-[rgb(var(--muted))] mt-3">
 {L('Last time', 'ယခင်')}: {Number(prev.score).toFixed(1)} · {new Date(prev.created_at).toLocaleDateString()}
 </p>
@@ -634,8 +654,8 @@ L('Pregnancy-safe and budget routines', 'ကိုယ်ဝန်ဆောင်
 </div>
 
 {concerns.length > 0 && (
-<div className="rounded-2xl p-5 space-y-3.5" style={card}>
-<span className="text-[10px] tracking-[0.2em] text-[rgb(var(--muted))] uppercase">{L('What we found', 'တွေ့ရှိချက်များ')}</span>
+<div className="rounded-[24px] p-5 space-y-3.5" style={card}>
+<span className="eyebrow">{L('What we found', 'တွေ့ရှိချက်များ')}</span>
 {concerns.map(c => (
 <div key={c.key}>
 <div className="flex justify-between text-[13px] mb-1">
@@ -655,8 +675,8 @@ L('Pregnancy-safe and budget routines', 'ကိုယ်ဝန်ဆောင်
 
 {/* routine */}
 {(report.am.length > 0 || report.pm.length > 0) && (
-<div className="rounded-2xl p-5 space-y-4" style={card}>
-<span className="text-[10px] tracking-[0.2em] text-[rgb(var(--muted))] uppercase">{L('Your routine', 'သင့် routine')}</span>
+<div className="rounded-[24px] p-5 space-y-4" style={card}>
+<span className="eyebrow">{L('Your routine', 'သင့် routine')}</span>
 {(
 [
 ['am', report.am, Sun, L('Morning', 'မနက်')],
@@ -665,13 +685,13 @@ L('Pregnancy-safe and budget routines', 'ကိုယ်ဝန်ဆောင်
 ).map(([k, steps, Icon, title]) =>
 steps.length ? (
 <div key={k}>
-<p className="flex items-center gap-1.5 text-[13px] font-semibold text-[rgb(var(--gold))] mb-2">
-<Icon className="w-4 h-4" /> {title}
+<p className="flex items-center gap-1.5 serif text-[22px] mb-2" style={{ color: 'rgb(var(--ink))' }}>
+<Icon className="w-4 h-4" style={{ color: ACC }} /> {title}
 </p>
 <ol className="space-y-2">
 {steps.map((s, i) => (
 <li key={i} className="flex gap-3">
-<span className="w-6 h-6 rounded-full flex-shrink-0 flex items-center justify-center text-[11px] font-semibold" style={{ background: 'rgb(var(--gold) / 0.2)', color: ACC }}>
+<span className="w-6 h-6 rounded-full flex-shrink-0 flex items-center justify-center text-[11px] font-semibold" style={{ background: 'rgb(var(--ink))', color: 'rgb(var(--bg))' }}>
 {i + 1}
 </span>
 <span>
@@ -691,7 +711,7 @@ steps.length ? (
 )}
 
 <ShopRoutine am={report.am} pm={report.pm} avoid={acc?.mom ? MOM_AVOID : undefined} budget={!!acc?.budget} />
-{pickScan && <ScanPicks scan={pickScan} skin avoid={acc?.mom ? MOM_AVOID : undefined} />}
+{pickScan && <ScanPicks scan={pickScan} skin row avoid={acc?.mom ? MOM_AVOID : undefined} />}
 </>
 )}
 
@@ -700,10 +720,12 @@ steps.length ? (
 
 {/* your skin in 10 years */}
 {maps && (
-<div className="rounded-2xl p-5 space-y-3" style={accCard}>
-<div className="flex items-center gap-2">
-<Clock className="w-4 h-4" style={{ color: ACC }} />
-<span className="font-display text-base font-semibold text-[rgb(var(--gold))]">{L('Your skin in 10 years', '၁၀ နှစ်နောက် သင့်အသားအရေ')}</span>
+<div className="rounded-[24px] p-5 space-y-3" style={accCard}>
+<div>
+<p className="eyebrow flex items-center gap-1.5">
+<Clock className="w-3 h-3" /> {L('Preview', 'ကြိုမြင်')}
+</p>
+<p className="serif text-[28px] leading-tight mt-1" style={{ color: 'rgb(var(--ink))' }}>{L('Your skin in 10 years', '၁၀ နှစ်နောက် သင့်အသားအရေ')}</p>
 </div>
 {aging ? (
 <>
@@ -716,7 +738,7 @@ steps.length ? (
 ).map(([src, label]) => (
 <figure key={label} className="space-y-1.5">
 {/* eslint-disable-next-line @next/next/no-img-element */}
-<img src={src} alt={label} className="w-full rounded-xl object-cover" style={{ aspectRatio: '3 / 4' }} />
+<img src={src} alt={label} className="w-full rounded-[20px] object-cover" style={{ aspectRatio: '3 / 4' }} />
 <figcaption className="text-center text-[12px] text-[rgb(var(--muted-hover))]">{label}</figcaption>
 </figure>
 ))}
@@ -726,7 +748,7 @@ steps.length ? (
 ) : paid ? (
 <>
 <p className="text-[12px] text-[rgb(var(--muted-hover))]">{L('See how your skin could look in 10 years without care, and with a good routine.', '၁၀ နှစ်နောက် ဂရုမစိုက်ရင် နဲ့ routine ကောင်းကောင်းနဲ့ဆိုရင် သင့်အသားအရေ ဘယ်လိုဖြစ်မလဲ ကြည့်ပါ။')}</p>
-<button onClick={runAging} disabled={agingBusy} className="w-full flex items-center justify-center gap-2 font-semibold py-3.5 rounded-xl text-sm disabled:opacity-60" style={{ background: ACC, color: ACC_INK }}>
+<button onClick={runAging} disabled={agingBusy} className="w-full flex items-center justify-center gap-2 font-semibold py-4 rounded-full text-sm disabled:opacity-60" style={INK_BTN}>
 {agingBusy ? <Loader2 className="w-4 h-4 animate-spin" /> : <RefreshCw className="w-4 h-4" />}
 {agingBusy ? L('Creating… about 30 seconds', 'ဖန်တီးနေပါတယ်… စက္ကန့် ၃၀ ခန့်') : L('Show my skin in 10 years', '၁၀ နှစ်နောက် အသားအရေ ပြပါ')}
 </button>
@@ -734,7 +756,7 @@ steps.length ? (
 <p className="text-[10px] text-[rgb(var(--muted))]">{L('Your photo is sent to Google’s AI to make this and is not stored by Potentia.', 'ဒီပုံဖန်တီးဖို့ သင့်ဓာတ်ပုံကို Google AI ဆီ ပို့ပါတယ်။ Potentia က မသိမ်းပါ။')}</p>
 </>
 ) : (
-<button onClick={onGoSkin} className="w-full flex items-center justify-center gap-2 rounded-xl py-3 text-[13px] font-medium" style={{ border: '1px solid rgb(var(--gold) / 0.53)', color: ACC }}>
+<button onClick={onGoSkin} className="w-full flex items-center justify-center gap-2 rounded-full py-3.5 text-[13px] font-medium" style={{ border: '1px solid rgb(var(--ink) / 0.25)', color: 'rgb(var(--ink))' }}>
 <Lock className="w-4 h-4" /> {L('Included in Potentia Skin', 'Potentia Skin မှာ ပါဝင်ပါတယ်')}
 </button>
 )}

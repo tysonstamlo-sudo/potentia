@@ -84,6 +84,29 @@ localStorage.setItem(ACCENT_KEY, a);
 return { accent, setAccent };
 }
 
+// Editorial scope (Potentia Skin): cream paper, ink buttons, serif headings. Uses the light version of the
+// chosen app colour, so all 6 colours still work and stay readable on cream.
+const editorialCss = `
+.editorial {
+color-scheme: light;
+--bg: 246 243 238;
+--surface: 255 255 255;
+--gold: 11 122 158;
+--gold-hover: 8 94 122;
+--muted: 128 120 112;
+--muted-hover: 62 56 50;
+--err: 190 48 60;
+--ink: 26 24 22;
+--glow: 11 122 158;
+background: rgb(var(--bg));
+color: rgb(var(--muted-hover));
+}
+.editorial .serif { font-family: 'Cormorant Garamond', 'Times New Roman', Georgia, serif; font-weight: 600; letter-spacing: -0.01em; }
+.editorial .eyebrow { font-size: 10px; letter-spacing: 0.24em; text-transform: uppercase; color: rgb(var(--muted)); font-weight: 600; }
+` + (Object.keys(ACCENTS) as Accent[])
+.map(a => `:root[data-accent="${a}"] .editorial { --gold: ${ACCENTS[a].v[2]}; --gold-hover: ${ACCENTS[a].v[3]}; --glow: ${ACCENTS[a].v[2]}; }`)
+.join('\n');
+
 const accentCss = (Object.keys(ACCENTS) as Accent[])
 .map(a => {
 const [d, dh, l, lh] = ACCENTS[a].v;
@@ -131,6 +154,7 @@ color-scheme: light;
 --glow-a: 0.12;
 }
 ${accentCss}
+${editorialCss}
 html { background: rgb(var(--bg)); }
 `}</style>
 </>

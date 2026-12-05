@@ -83,55 +83,59 @@ color: active ? 'rgb(var(--gold))' : 'rgb(var(--muted-hover))',
 
 return (
 <div className="space-y-5 font-body max-w-xl mx-auto">
-<div className="p-5 rounded-2xl" style={cardStyle}>
-<div className="flex items-center gap-2 mb-1.5">
-<Wand2 className="w-4 h-4 text-[rgb(var(--gold))]" />
-<span className="text-[10px] tracking-[0.3em] text-[rgb(var(--muted))] uppercase">{L('AI morph', 'AI morph')}</span>
-</div>
-<h2 className="font-display text-xl text-[rgb(var(--gold))] font-semibold">{L('Your best version', 'သင့်အကောင်းဆုံးပုံစံ')}</h2>
-<p className="text-xs text-[rgb(var(--muted-hover))] mt-2 leading-relaxed">
-{L(
-'See yourself at your peak: leaner face, sharper jaw, hunter eyes, stronger brows and clear skin. Still you.',
-'သင့်အမြင့်ဆုံးအခြေအနေကို ကြည့်ပါ: မျက်နှာ ပိုသွယ်၊ မေးရိုး ပိုထက်၊ hunter eyes၊ မျက်ခုံး ပိုထူ၊ အသားအရေ ကြည်လင်။ သင်ကိုယ်တိုင်ပါပဲ။'
-)}
+<style>{`@import url('https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@600;700&display=swap');`}</style>
+{/* editorial masthead */}
+<div className="text-center pt-1">
+<p className="text-[10px] tracking-[0.28em] uppercase font-semibold text-[rgb(var(--muted))] flex items-center justify-center gap-1.5">
+<Wand2 className="w-3 h-3" /> {L('AI morph', 'AI morph')}
 </p>
+<h2 className="text-[42px] leading-[1.02] mt-2 text-[rgb(var(--gold))]" style={{ fontFamily: "'Cormorant Garamond', 'Times New Roman', Georgia, serif", fontWeight: 600 }}>
+{L('Your best version', 'သင့်အကောင်းဆုံးပုံစံ')}
+</h2>
+<p className="text-[13px] text-[rgb(var(--muted-hover))] mt-2 leading-relaxed max-w-xs mx-auto">
+{L('Leaner face, sharper jaw, better eyes and brows, clear skin. Still you.', 'မျက်နှာ ပိုသွယ်၊ မေးရိုး ပိုထက်၊ မျက်လုံးနဲ့ မျက်ခုံး ပိုကောင်း၊ အသားအရေ ကြည်။ သင်ကိုယ်တိုင်ပါပဲ။')}
+</p>
+</div>
 
-<div className="grid grid-cols-3 gap-2 mt-4">
-<button
-type="button"
-disabled={!lastScan}
-onClick={() => lastScan && setPhoto(lastScan)}
-className="flex flex-col items-center gap-1.5 rounded-xl py-3 text-[11px] font-medium disabled:opacity-40"
-style={source(!!lastScan && photo === lastScan)}
+{/* photo source: round buttons (like the Her Fashion side rail) */}
+<div className="flex items-start justify-center gap-6">
+{(
+[
+['last', History, L('Last scan', 'နောက်ဆုံး scan'), () => lastScan && setPhoto(lastScan), !lastScan, !!lastScan && photo === lastScan],
+['selfie', Camera, L('Selfie', 'Selfie'), () => selfieRef.current?.click(), false, false],
+['upload', ImagePlus, L('Upload', 'Upload'), () => galleryRef.current?.click(), false, false],
+] as const
+).map(([k, Icon, label, onClick, disabled, active]) => (
+<button key={k} type="button" disabled={disabled} onClick={onClick} className="flex flex-col items-center gap-1.5 disabled:opacity-40">
+<span
+className="w-14 h-14 rounded-full flex items-center justify-center"
+style={
+active
+? { background: 'rgb(var(--gold))', color: 'rgb(var(--bg))', boxShadow: '0 6px 20px rgb(var(--gold) / 0.4)' }
+: { background: 'rgb(var(--surface) / 0.6)', border: '1px solid rgb(var(--muted) / 0.18)', color: 'rgb(var(--muted-hover))' }
+}
 >
-<History className="w-4 h-4" /> {L('Last scan', 'နောက်ဆုံး scan')}
+<Icon className="w-5 h-5" />
+</span>
+<span className="text-[11px] text-[rgb(var(--muted-hover))]">{label}</span>
 </button>
-<button type="button" onClick={() => selfieRef.current?.click()} className="flex flex-col items-center gap-1.5 rounded-xl py-3 text-[11px] font-medium" style={source(false)}>
-<Camera className="w-4 h-4" /> {L('Take selfie', 'Selfie ရိုက်မယ်')}
-</button>
-<button type="button" onClick={() => galleryRef.current?.click()} className="flex flex-col items-center gap-1.5 rounded-xl py-3 text-[11px] font-medium" style={source(false)}>
-<ImagePlus className="w-4 h-4" /> {L('Upload', 'Upload')}
-</button>
+))}
 </div>
 <input ref={selfieRef} type="file" accept="image/*" capture="user" className="hidden" onChange={e => pick(e.target.files?.[0])} />
 <input ref={galleryRef} type="file" accept="image/*" className="hidden" onChange={e => pick(e.target.files?.[0])} />
-<p className="text-[10px] text-[rgb(var(--muted))] mt-3 leading-relaxed">
-{L(
-'Best results: face the camera, neutral face, good even light, hair off your forehead.',
-'အကောင်းဆုံးရလဒ်အတွက်: ကင်မရာကို တည့်တည့်ကြည့်၊ မျက်နှာ ပုံမှန်ထား၊ အလင်းညီညီ၊ ဆံပင်ကို နဖူးပေါ် မကျစေနဲ့။'
-)}
+<p className="text-[11px] text-[rgb(var(--muted))] text-center leading-relaxed -mt-1">
+{L('Best results: face the camera, neutral face, even light, hair off your forehead.', 'အကောင်းဆုံးအတွက်: ကင်မရာကို တည့်တည့်ကြည့်၊ အလင်းညီညီ၊ ဆံပင် နဖူးပေါ် မကျစေနဲ့။')}
 </p>
 {error && (
-<p className="text-xs mt-2" style={{ color: 'rgb(var(--err))' }}>
+<p className="text-xs text-center" style={{ color: 'rgb(var(--err))' }}>
 {error}
 </p>
 )}
-</div>
 
 {photo ? (
 <MorphCard key={photo.slice(-64)} photo={photo} gender={gender} canMorph={canMorph} onTrial={onTrial} onGoPremium={onGoPremium} />
 ) : (
-<div className="rounded-2xl p-8 text-center text-sm text-[rgb(var(--muted-hover))]" style={cardStyle}>
+<div className="rounded-[28px] p-8 text-center text-sm text-[rgb(var(--muted-hover))]" style={cardStyle}>
 {L('Take a selfie or upload a photo to start.', 'စတင်ဖို့ selfie ရိုက်ပါ (သို့) ဓာတ်ပုံ upload လုပ်ပါ။')}
 </div>
 )}

@@ -1,12 +1,13 @@
 'use client';
 
 // app/admin/page.tsx — phone-first admin: approve premium, shop orders, revenue + team split, sellers, notifications.
+// Tapping a payment notification opens /admin?approve=<id>: one focused screen with the proof and a big Approve button.
 
 import React, { useState, useEffect, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
 import { supabase } from '../../lib/supabase';
 import { ThemeStyles, ThemeToggle, MarbleBackground } from '../../lib/theme';
-import { Check, X, Crown, ShieldAlert, Wallet, Store, RefreshCw, Loader2, Users, Bell, Send, ShoppingBag, Phone, MapPin, Eye, EyeOff, ReceiptText, Flag, BarChart3 } from 'lucide-react';
+import { Check, X, Crown, ShieldAlert, ChevronRight, Clock, Wallet, Store, RefreshCw, Loader2, Users, Bell, Send, ShoppingBag, Phone, MapPin, Eye, EyeOff, ReceiptText, Flag, BarChart3 } from 'lucide-react';
 import AdminStats from '../components/AdminStats';
 import { PLANS, COMMISSION, fmt, fmtMMK, toMMK, planPrice, type Currency } from '../../lib/payments';
 import { getThbRate, resetThbRate } from '../../lib/fx';
@@ -176,6 +177,9 @@ const [approved, setApproved] = useState<PremiumRequest[]>([]);
 const [sellers, setSellers] = useState<SellerApp[]>([]);
 const [loading, setLoading] = useState(true);
 const [busyId, setBusyId] = useState<string | null>(null);
+// one-tap approve: the payment opened from a notification
+const [focusId, setFocusId] = useState<string | null>(null);
+const [focusDone, setFocusDone] = useState<{ name: string; text: string } | null>(null);
 const [msg, setMsg] = useState('');
 
 const loadAll = useCallback(async () => {
@@ -280,73 +284,40 @@ return;
 }
 setIsAdmin(true);
 setChecking(false);
+const want = new URLSearchParams(window.location.search).get('approve');
+if (want) setFocusId(want);
 await loadAll();
 };
 init();
 }, [router, loadAll]);
 
-const approve = async (req: PremiumRequest) => {
+const approve = async (req: PremiumRequest): Promise<string | null> => {
 setBusyId(req.id);
 setMsg('');
-// Potentia Skin payments: the database adds the skin time (or one report) for us
-if (req.plan.startsWith('skin_')) {
 try {
-const { data, error } = await supabase.rpc('approve_skin_plan', { p_request: req.id });
+// one safe step in the database: Premium / Skin time + payment marked approved (payment-approve.sql)
+const { data, error } = await supabase.rpc('approve_premium', { p_request: req.id });
 if (error) throw error;
 notify('premium_approved', req.id);
-setMsg(
-`Approved ${req.profiles?.username ?? 'user'}: ${PLANS[req.plan]?.label ?? req.plan}${data ? ` until ${new Date(data as string).toLocaleDateString()}` : ''}`
-);
+const until = data ? ` until ${new Date(data as string).toLocaleDateString()}` : '';
+const text = `${PLANS[req.plan]?.label ?? req.plan}${until}`;
+setMsg(`Approved ${req.profiles?.username ?? 'user'}: ${text}`);
 await loadAll();
-} catch (err) {
-console.error('Skin approve failed:', err);
-setMsg('Approve failed. Did you run skin.sql?');
-} finally {
-setBusyId(null);
-}
-return;
-}
-try {
-const plan = PLANS[req.plan] ?? PLANS['1month'];
-const cur = curOf(req);
-// Renewals add on top of any time still left
-const { data: prof } = await supabase
-.from('profiles')
-.select('subscription_expires_at')
-.eq('id', req.user_id)
-.single();
-const current = prof?.subscription_expires_at ? new Date(prof.subscription_expires_at) : null;
-const base = current && current.getTime() > Date.now() ? current : new Date();
-const expiresAt = new Date(base);
-if (plan.days) expiresAt.setDate(expiresAt.getDate() + plan.days);
-else expiresAt.setMonth(expiresAt.getMonth() + plan.months);
-
-const { error: e1 } = await supabase
-.from('profiles')
-.update({ is_premium: true, subscription_tier: req.plan, subscription_expires_at: expiresAt.toISOString() })
-.eq('id', req.user_id);
-if (e1) throw e1;
-
-const { error: e2 } = await supabase
-.from('premium_requests')
-.update({
-status: 'approved',
-approved_at: new Date().toISOString(),
-amount_mmk: req.amount_mmk ?? toMMK(dueOf(req), cur, req.fx_rate ?? undefined),
-amount_paid: dueOf(req),
-})
-.eq('id', req.id);
-if (e2) throw e2;
-
-notify('premium_approved', req.id);
-setMsg(`Approved ${req.profiles?.username ?? 'user'} until ${expiresAt.toLocaleDateString()}`);
-await loadAll();
+return text;
 } catch (err) {
 console.error('Approve failed:', err);
-setMsg('Approve failed. Check you ran admin-onboarding.sql.');
+const m = (err as { message?: string })?.message ?? '';
+setMsg(m.includes('Already approved') ? 'This payment was already approved.' : 'Approve failed. Did you run payment-approve.sql?');
+return null;
 } finally {
 setBusyId(null);
 }
+};
+
+const closeFocus = () => {
+setFocusId(null);
+setFocusDone(null);
+window.history.replaceState(null, '', '/admin');
 };
 
 const reject = async (req: PremiumRequest) => {
@@ -377,6 +348,7 @@ if (error) setMsg('Could not reject. Did you run nov7.sql?');
 else {
 notify('premium_rejected', req.id);
 setMsg(`Rejected. ${req.profiles?.username ?? 'The user'} was told: "${reason}"`);
+if (focusId === req.id) setFocusDone({ name: req.profiles?.username ?? 'User', text: `Rejected: ${reason}` });
 }
 setBusyId(null);
 await loadAll();
@@ -1480,6 +1452,129 @@ style={primaryBtn}
 </div>
 )}
 </div>
+
+{/* ---------- one-tap approve (opened from the payment notification) ---------- */}
+{focusId && (() => {
+const req = pending.find(r => r.id === focusId);
+const url = req?.proof_path ? proofUrls[req.proof_path] : null;
+const cur = req ? curOf(req) : 'MMK';
+const next = pending.filter(r => r.id !== focusId);
+return (
+<div className="fixed inset-0 z-50 overflow-y-auto" style={{ background: 'rgb(var(--bg))' }}>
+<div className="max-w-md mx-auto px-4 pb-10" style={{ paddingTop: 'max(calc(env(safe-area-inset-top) + 10px), 18px)' }}>
+<div className="flex items-center justify-between mb-4">
+<span className="text-[10px] tracking-[0.25em] uppercase text-[rgb(var(--muted))]">Payment check</span>
+<button onClick={closeFocus} aria-label="Close" className="w-11 h-11 rounded-full flex items-center justify-center" style={ghostBtn}>
+<X className="w-5 h-5" />
+</button>
+</div>
+
+{focusDone ? (
+<div className="rounded-3xl p-8 text-center" style={cardStyle}>
+<span className="w-16 h-16 rounded-full mx-auto flex items-center justify-center mb-4" style={primaryBtn}>
+<Check className="w-8 h-8" />
+</span>
+<p className="font-display text-xl font-semibold text-[rgb(var(--gold))]">{focusDone.name}</p>
+<p className="text-sm text-[rgb(var(--muted-hover))] mt-1">{focusDone.text}</p>
+<p className="text-[11px] text-[rgb(var(--muted))] mt-2">They got a notification right away.</p>
+{next.length > 0 ? (
+<button
+onClick={() => {
+setMsg('');
+setFocusDone(null);
+setFocusId(next[0].id);
+}}
+className="mt-6 w-full flex items-center justify-center gap-2 rounded-full py-4 font-semibold"
+style={primaryBtn}
+>
+Next payment ({next.length}) <ChevronRight className="w-4 h-4" />
+</button>
+) : (
+<button onClick={closeFocus} className="mt-6 w-full rounded-full py-4 font-semibold" style={primaryBtn}>
+Done
+</button>
+)}
+</div>
+) : loading ? (
+<Loader2 className="w-6 h-6 animate-spin text-[rgb(var(--gold))] mx-auto mt-16" />
+) : !req ? (
+<div className="rounded-3xl p-8 text-center" style={cardStyle}>
+<Check className="w-7 h-7 mx-auto mb-3 text-[rgb(var(--gold))]" />
+<p className="text-sm text-[rgb(var(--muted-hover))]">This payment was already handled.</p>
+<button onClick={closeFocus} className="mt-5 w-full rounded-full py-3.5 font-semibold" style={primaryBtn}>
+{pending.length ? `See ${pending.length} waiting` : 'OK'}
+</button>
+</div>
+) : (
+<>
+<div className="flex items-start justify-between gap-3">
+<div className="min-w-0">
+<p className="font-display text-2xl font-semibold text-[rgb(var(--gold))] truncate">{req.profiles?.username || 'Unknown user'}</p>
+<p className="text-[12px] text-[rgb(var(--muted))] truncate">{req.profiles?.email}</p>
+<p className="flex items-center gap-1 text-[12px] text-[rgb(var(--muted))] mt-0.5">
+<Clock className="w-3 h-3" /> {timeAgo(req.created_at)}
+</p>
+</div>
+<div className="text-right flex-shrink-0">
+<p className="font-display text-2xl font-bold text-[rgb(var(--gold))]">{fmt(dueOf(req), cur)}</p>
+<p className="text-[12px] text-[rgb(var(--muted-hover))]">{PLANS[req.plan]?.label ?? req.plan}</p>
+{req.promo === 'trial_offer' && <p className="text-[10px] font-bold text-[rgb(var(--gold))] uppercase">🎁 Trial offer</p>}
+</div>
+</div>
+
+<div
+className="mt-4 rounded-2xl px-4 py-3 text-[13px] font-medium"
+style={{ background: 'rgb(var(--gold) / 0.12)', border: '1px solid rgb(var(--gold) / 0.35)', color: 'rgb(var(--gold))' }}
+>
+{cur === 'THB' ? '🇹🇭 Open your Thai bank app' : '🇲🇲 Open your Myanmar bank app'} and check {fmt(dueOf(req), cur)} arrived.
+</div>
+
+{req.proof_path ? (
+<button onClick={() => url && setViewing(url)} className="mt-4 block w-full rounded-2xl overflow-hidden" style={{ background: 'rgb(var(--muted) / 0.1)' }}>
+{url ? (
+// eslint-disable-next-line @next/next/no-img-element
+<img src={url} alt="Payment proof" className="w-full max-h-[52vh] object-contain" />
+) : (
+<div className="h-64 flex items-center justify-center">
+<Loader2 className="w-5 h-5 animate-spin text-[rgb(var(--gold))]" />
+</div>
+)}
+</button>
+) : (
+<div className="mt-4 rounded-2xl px-4 py-3 text-sm font-medium" style={{ background: 'rgb(var(--err) / 0.12)', color: 'rgb(var(--err))' }}>
+⚠️ No payment screenshot. Check your bank very carefully.
+</div>
+)}
+
+<div className="grid grid-cols-3 gap-2.5 mt-5">
+<button
+onClick={() => reject(req)}
+disabled={busyId === req.id}
+className="flex items-center justify-center gap-1.5 rounded-full py-4 text-sm disabled:opacity-50"
+style={ghostBtn}
+>
+<X className="w-4 h-4" /> Reject
+</button>
+<button
+onClick={async () => {
+const text = await approve(req);
+if (text) setFocusDone({ name: req.profiles?.username ?? 'User', text: `Approved · ${text}` });
+}}
+disabled={busyId === req.id}
+className="col-span-2 flex items-center justify-center gap-2 rounded-full py-4 text-[15px] font-semibold disabled:opacity-50"
+style={{ ...primaryBtn, boxShadow: '0 10px 28px rgb(var(--gold) / 0.35)' }}
+>
+{busyId === req.id ? <Loader2 className="w-5 h-5 animate-spin" /> : <Check className="w-5 h-5" />}
+Approve
+</button>
+</div>
+{msg && <p className="text-[12px] text-center mt-3" style={{ color: 'rgb(var(--err))' }}>{msg}</p>}
+</>
+)}
+</div>
+</div>
+);
+})()}
 
 {viewing && (
 <button

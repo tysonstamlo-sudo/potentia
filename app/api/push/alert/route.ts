@@ -62,9 +62,9 @@ const plan = PLANS[r.plan] ?? PLANS['1month'];
 const cur = (r.currency as Currency) ?? 'MMK';
 const amount = Number(r.amount_paid ?? 0);
 const sent = await pushUser(ADMIN_USER_ID, {
-title: '💳 New Premium payment',
-body: `${p?.username ?? 'Someone'} · ${plan.label} · ${fmt(amount, cur)}${r.promo === 'trial_offer' ? ' (trial offer)' : ''}. Check your ${cur === 'THB' ? 'Thai' : 'Myanmar'} bank, then approve.`,
-url: '/admin',
+title: `💳 ${fmt(amount, cur)} · ${p?.username ?? 'New payment'}`,
+body: `${plan.label}${r.promo === 'trial_offer' ? ' (trial offer)' : ''} · ${cur === 'THB' ? '🇹🇭 Thai' : '🇲🇲 Myanmar'} bank. Tap to check the screenshot and approve in one tap.`,
+url: `/admin?approve=${id}`, // opens the one-tap approve screen for this payment
 });
 return Response.json({ sent });
 }

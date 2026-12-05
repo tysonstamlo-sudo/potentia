@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
 import { supabase } from '../lib/supabase';
 import { ThemeStyles, MarbleBackground, MarbleImage } from '../lib/theme';
@@ -11,6 +11,7 @@ import SaveAccount from './components/SaveAccount';
 import SkinStudio from './components/SkinStudio';
 import Progress from './components/Progress';
 import HomeHero, { type HomeBanner } from './components/HomeHero';
+import { PaymentWaiting, PremiumWelcome } from './components/PaymentWaiting';
 import Marketplace from './components/Marketplace';
 import PremiumModal from './components/PremiumModal';
 import Leaderboard from './components/Leaderboard';
@@ -101,6 +102,7 @@ const [trialUsed, setTrialUsed] = useState(true); // hidden until we know for su
 const [startingTrial, setStartingTrial] = useState(false);
 const [trialMsg, setTrialMsg] = useState('');
 const [premiumStatus, setPremiumStatus] = useState<'none' | 'pending'>('none');
+const [celebrate, setCelebrate] = useState<string | null>(null); // plan id: shows "You're Premium" once
 // last Premium payment you (admin) rejected, with the reason, shown once on Home
 const [rejected, setRejected] = useState<{ id: string; reason: string } | null>(null);
 const [showPremiumModal, setShowPremiumModal] = useState(false);
@@ -212,7 +214,7 @@ loadLevelStatus(),
 supabase.from('profiles').select('onboarding, onboarded_at').eq('id', session.user.id).single(),
 supabase
 .from('premium_requests')
-.select('id, status, reject_reason, rejected_at')
+.select('id, status, reject_reason, rejected_at, plan, approved_at')
 .eq('user_id', session.user.id)
 .order('created_at', { ascending: false })
 .limit(1),
@@ -235,6 +237,20 @@ if (!ob.onboarded_at && !(session.user as { is_anonymous?: boolean }).is_anonymo
 
 if (requests && requests.length > 0 && requests[0].status === 'pending') {
 setPremiumStatus('pending');
+}
+// Approved while the app was closed (in the last 2 days): show the welcome once
+{
+const r0 = requests?.[0] as { id: string; status: string; plan?: string; approved_at?: string | null } | undefined;
+if (r0 && r0.status === 'approved' && r0.plan && r0.approved_at && Date.now() - new Date(r0.approved_at).getTime() < 2 * 86400000) {
+let seen = false;
+try {
+seen = localStorage.getItem('ptn_welcomed') === r0.id;
+} catch {}
+if (!seen) setCelebrate(r0.plan);
+try {
+localStorage.setItem('ptn_welcomed', r0.id);
+} catch {}
+}
 }
 // Rejected in the last 14 days and not dismissed yet -> tell them why
 const last = requests?.[0] as { id: string; status: string; reject_reason?: string | null; rejected_at?: string | null } | undefined;
@@ -505,6 +521,15 @@ const daysDone = levelStatus?.days_done ?? 0;
 const daysReq = levelStatus?.days_required ?? daysRequired(level);
 const ringPct = Math.min((daysDone / daysReq) * 100, 100);
 
+const onPaymentApproved = useCallback((plan: string, id: string) => {
+setPremiumStatus('none');
+try {
+localStorage.setItem('ptn_welcomed', id);
+} catch {}
+setCelebrate(plan);
+}, []);
+const onPaymentRejected = useCallback(() => window.location.reload(), []);
+
 const openSkin = () => {
 setScanMode('skin');
 setActiveTab('scan');
@@ -513,13 +538,6 @@ setActiveTab('scan');
 // Swipeable offers on Home (most important first)
 const offerOn = !!offerEnds && offerEnds > Date.now() && premiumStatus !== 'pending';
 const homeBanners: HomeBanner[] = [];
-if (premiumStatus === 'pending')
-homeBanners.push({
-key: 'pending',
-icon: Clock,
-title: L('Checking your payment', 'ငွေပေးချေမှု စစ်ဆေးနေပါတယ်'),
-sub: L('Premium turns on as soon as we confirm it.', 'အတည်ပြုတာနဲ့ Premium ဖွင့်ပေးပါမယ်။'),
-});
 if (offerOn)
 homeBanners.push({
 key: 'offer',
@@ -638,6 +656,9 @@ return <span className="opacity-70 normal-case tracking-normal">· {d > 3650 ? L
 ) : (
 <div className="h-6" />
 )}
+
+{/* Paid and waiting: live status (updates by itself) */}
+{premiumStatus === 'pending' && userId && <PaymentWaiting userId={userId} onApproved={onPaymentApproved} onRejected={onPaymentRejected} />}
 
 {/* Your payment was rejected: why, and pay again */}
 {activeTab === 'dashboard' && rejected && (
@@ -979,6 +1000,18 @@ if (goScan) setActiveTab('scan');
 
 {skinModal && (
 <PremiumModal skin onClose={() => setSkinModal(false)} onConfirm={(...a) => { setSkinModal(false); submitPaymentClaim(...a); }} submitting={submittingPayment} />
+)}
+
+{celebrate && (
+<PremiumWelcome
+plan={celebrate}
+onDone={() => {
+const skin = celebrate.startsWith('skin_');
+setCelebrate(null);
+// reload so every screen sees the new plan
+window.location.href = skin ? '/?tab=scan&mode=skin' : '/';
+}}
+/>
 )}
 
 {showPremiumModal && (

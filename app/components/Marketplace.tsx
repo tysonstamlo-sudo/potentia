@@ -4,7 +4,7 @@
 // Buyers pay the SELLER directly with the seller's own QR, the seller confirms and ships.
 // Potentia records every sale and bills the seller 20% once a month.
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState, type CSSProperties } from 'react';
 import { supabase } from '../../lib/supabase';
 import { useLang } from '../../lib/i18n';
 import { notify } from '../../lib/notify';
@@ -408,7 +408,7 @@ onChanged();
 };
 
 return (
-<div className="rounded-2xl p-5" style={cardStyle}>
+<div className="rounded-[28px] p-5" style={cardStyle}>
 <div className="flex items-center gap-2 mb-4">
 <Package className="w-4 h-4 text-[rgb(var(--gold))]" />
 <span className="text-[10px] tracking-[0.2em] text-[rgb(var(--muted))] uppercase">{t('My orders')}</span>
@@ -471,6 +471,7 @@ const [isSeller, setIsSeller] = useState(false);
 const [loading, setLoading] = useState(true);
 const [category, setCategory] = useState('All');
 const [query, setQuery] = useState('');
+const [searching, setSearching] = useState(false);
 const [open, setOpen] = useState<Product | null>(null);
 const [showApply, setShowApply] = useState(false);
 const [showShop, setShowShop] = useState(false);
@@ -512,61 +513,83 @@ if (!q) return true;
 return p.name.toLowerCase().includes(q) || p.shop_name.toLowerCase().includes(q) || p.description.toLowerCase().includes(q);
 });
 const usedCategories = ['All', ...PRODUCT_CATEGORIES.filter(c => products.some(p => p.category === c))];
+const activeOrders = orders.filter(o => o.status === 'pending' || o.status === 'paid' || o.status === 'shipped').length;
+
+// round glass button (Biorg style)
+const roundBtn: CSSProperties = {
+background: 'rgb(var(--surface) / 0.6)',
+border: '1px solid rgb(var(--muted) / 0.16)',
+backdropFilter: 'blur(14px)',
+WebkitBackdropFilter: 'blur(14px)',
+};
 
 return (
 <div className="space-y-5 font-body">
-<div className="p-5 rounded-2xl" style={cardStyle}>
-<div className="flex items-start justify-between gap-3">
-<div>
-<span className="text-[10px] tracking-[0.3em] text-[rgb(var(--muted))] uppercase block mb-1.5">{t('Provisions')}</span>
-<h2 className="font-display text-xl text-[rgb(var(--gold))] font-semibold">{t('Marketplace')}</h2>
-<p className="text-xs text-[rgb(var(--muted-hover))] mt-2 leading-relaxed">
-{L(
-'Products from approved sellers. Pay the seller directly, every order is recorded by Potentia.',
-'အတည်ပြုထားသော ရောင်းသူများ၏ ပစ္စည်းများ။ ရောင်းသူကို တိုက်ရိုက်ငွေချေပါ၊ အော်ဒါတိုင်းကို Potentia က မှတ်တမ်းတင်ထားပါတယ်။'
-)}
-</p>
+{/* header: big title, round search / orders / my shop buttons */}
+<div className="flex items-start justify-between gap-3 pt-1">
+<div className="min-w-0">
+<h2 className="font-display text-[40px] leading-none font-bold italic tracking-tight text-[rgb(var(--gold))]">{L('Shop', 'ဆိုင်')}</h2>
+<p className="text-[13px] text-[rgb(var(--muted-hover))] mt-2">{L('Picked for your glow-up', 'သင့် glow-up အတွက် ရွေးထားတာ')}</p>
 </div>
-{isSeller && (
+<div className="flex items-center gap-2 flex-shrink-0">
 <button
-onClick={() => setShowShop(true)}
-className="flex-shrink-0 flex items-center gap-1.5 font-semibold py-2.5 px-3.5 rounded-xl text-xs"
-style={primaryBtn}
+onClick={() => setSearching(v => !v || !!query)}
+aria-label={t('Search products')}
+className="w-12 h-12 rounded-full flex items-center justify-center"
+style={searching ? primaryBtn : roundBtn}
 >
-<Store className="w-4 h-4" /> {t('My Shop')}
+<Search className="w-5 h-5" style={{ color: searching ? 'rgb(var(--bg))' : 'rgb(var(--gold))' }} />
+</button>
+<button
+onClick={() => document.getElementById('my-orders')?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
+aria-label={t('My orders')}
+className="relative w-12 h-12 rounded-full flex items-center justify-center"
+style={roundBtn}
+>
+<ShoppingBag className="w-5 h-5 text-[rgb(var(--gold))]" />
+{activeOrders > 0 && (
+<span className="absolute -top-0.5 -right-0.5 min-w-[18px] h-[18px] px-1 rounded-full text-[10px] font-bold flex items-center justify-center text-white" style={{ background: '#EF4444' }}>
+{activeOrders}
+</span>
+)}
+</button>
+{isSeller && (
+<button onClick={() => setShowShop(true)} aria-label={t('My Shop')} className="w-12 h-12 rounded-full flex items-center justify-center" style={roundBtn}>
+<Store className="w-5 h-5 text-[rgb(var(--gold))]" />
 </button>
 )}
 </div>
 </div>
 
-<MyOrders orders={orders} onChanged={load} />
-
-{products.length > 0 && (
-<>
+{(searching || query) && (
 <div className="relative">
 <Search className="w-4 h-4 absolute left-4 top-1/2 -translate-y-1/2 text-[rgb(var(--muted))]" />
 <input
+autoFocus
 value={query}
 onChange={e => setQuery(e.target.value)}
 placeholder={t('Search products')}
-className="w-full rounded-2xl pl-11 pr-4 py-3 text-[rgb(var(--gold))] focus:outline-none"
+className="w-full rounded-full pl-11 pr-4 py-3 text-[rgb(var(--gold))] focus:outline-none"
 style={inputStyle}
 />
 </div>
+)}
+
+{/* category pills */}
 {usedCategories.length > 2 && (
-<div className="flex gap-2 overflow-x-auto -mx-1 px-1 pb-1">
+<div className="flex gap-2 overflow-x-auto -mx-4 px-4 pb-1" style={{ scrollbarWidth: 'none' }}>
 {usedCategories.map(cat => {
 const active = category === cat;
 return (
 <button
 key={cat}
 onClick={() => setCategory(cat)}
-className="text-[11px] tracking-wide uppercase whitespace-nowrap rounded-full px-4 py-2 transition-all"
-style={{
-background: active ? 'rgb(var(--gold))' : 'rgb(var(--muted) / 0.1)',
-color: active ? 'rgb(var(--bg))' : 'rgb(var(--muted-hover))',
-fontWeight: active ? 600 : 400,
-}}
+className="text-[13px] whitespace-nowrap rounded-full px-5 py-2.5 transition-all"
+style={
+active
+? { background: 'rgb(var(--gold))', color: 'rgb(var(--bg))', fontWeight: 600 }
+: { background: 'rgb(var(--muted) / 0.12)', color: 'rgb(var(--muted-hover))', border: '1px solid rgb(var(--muted) / 0.1)' }
+}
 >
 {t(cat)}
 </button>
@@ -574,56 +597,84 @@ fontWeight: active ? 600 : 400,
 })}
 </div>
 )}
-</>
-)}
+
+{!loading && category === 'All' && !query.trim() && <ScanPicks products={products} onOpen={setOpen} />}
 
 {loading ? (
 <div className="flex justify-center py-12">
 <Loader2 className="w-5 h-5 animate-spin text-[rgb(var(--gold))]" />
 </div>
 ) : products.length === 0 ? (
-<div className="rounded-2xl p-8 text-center" style={cardStyle}>
+<div className="rounded-[28px] p-8 text-center" style={cardStyle}>
 <ShoppingBag className="w-8 h-8 mx-auto mb-3 text-[rgb(var(--gold))]" />
 <h3 className="font-display text-lg text-[rgb(var(--gold))] font-semibold mb-1">{t('No products yet')}</h3>
 <p className="text-xs text-[rgb(var(--muted))] leading-relaxed max-w-xs mx-auto">
 {t('The first sellers are setting up. Have something good to sell? Apply below.')}
 </p>
 </div>
-) : null}
-
-{!loading && category === 'All' && !query.trim() && <ScanPicks products={products} onOpen={setOpen} />}
-
-{loading || products.length === 0 ? null : shown.length === 0 ? (
+) : shown.length === 0 ? (
 <p className="text-center text-sm text-[rgb(var(--muted))] py-8">{t('Nothing matches your search.')}</p>
 ) : (
 <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3">
-{shown.map(p => (
-<button key={p.id} onClick={() => setOpen(p)} className="rounded-2xl overflow-hidden text-left" style={cardStyle}>
-<div className="aspect-square overflow-hidden">
+{shown.map((p, i) => {
+const featured = i === 0 && category === 'All' && !query.trim();
+return (
+<div
+key={p.id}
+className="relative rounded-[28px] p-3 pb-3 flex flex-col"
+style={
+featured
+? { background: 'rgb(var(--gold))', boxShadow: '0 10px 30px rgb(var(--gold) / 0.3)' }
+: { ...cardStyle, background: 'rgb(var(--surface) / 0.65)' }
+}
+>
+<button onClick={() => setOpen(p)} className="text-left flex flex-col flex-1">
+<span className="px-1.5 pt-1 text-[11px] italic truncate" style={{ color: featured ? 'rgb(var(--bg) / 0.65)' : 'rgb(var(--muted))' }}>
+{t(p.category)} · {p.shop_name}
+</span>
+<span
+className="px-1.5 font-display text-[16px] font-bold italic leading-tight line-clamp-2 mt-0.5"
+style={{ color: featured ? 'rgb(var(--bg))' : 'rgb(var(--muted-hover))' }}
+>
+{p.name}
+</span>
+<span className="px-1.5 mt-1 font-display text-[15px] font-semibold" style={{ color: featured ? 'rgb(var(--bg))' : 'rgb(var(--gold))' }}>
+{fmtMMK(p.price_mmk)}
+</span>
+<span className="mt-3 block aspect-square rounded-[22px] overflow-hidden">
 <ProductImage src={p.image_url} alt={p.name} className="w-full h-full" />
-</div>
-<div className="p-3">
-<p className="text-[10px] text-[rgb(var(--muted))] truncate">{p.shop_name}</p>
-<h4 className="text-[13px] text-[rgb(var(--muted-hover))] mb-1.5 line-clamp-2 leading-snug">{p.name}</h4>
-<span className="font-display text-sm font-semibold text-[rgb(var(--gold))]">{fmtMMK(p.price_mmk)}</span>
-</div>
+</span>
 </button>
-))}
+<button
+onClick={() => setOpen(p)}
+aria-label={L('Open', 'ဖွင့်')}
+className="absolute right-2 bottom-2 w-11 h-11 rounded-full flex items-center justify-center shadow-lg"
+style={featured ? { background: 'rgb(var(--bg))' } : { background: 'rgb(var(--gold))' }}
+>
+<Plus className="w-5 h-5" style={{ color: featured ? 'rgb(var(--gold))' : 'rgb(var(--bg))' }} />
+</button>
+</div>
+);
+})}
 </div>
 )}
 
+<div id="my-orders" className="scroll-mt-6">
+<MyOrders orders={orders} onChanged={load} />
+</div>
+
 {!isSeller && (
-<div className="rounded-2xl p-5 flex items-center justify-between gap-4" style={cardStyle}>
+<div className="rounded-[28px] p-5 flex items-center justify-between gap-4" style={cardStyle}>
 <div className="flex items-center gap-3">
-<span className="w-9 h-9 rounded-xl flex items-center justify-center flex-shrink-0" style={{ background: 'rgb(var(--gold) / 0.12)' }}>
-<TrendingUp className="w-4 h-4 text-[rgb(var(--gold))]" />
+<span className="w-11 h-11 rounded-full flex items-center justify-center flex-shrink-0" style={{ background: 'rgb(var(--gold) / 0.14)' }}>
+<TrendingUp className="w-5 h-5 text-[rgb(var(--gold))]" />
 </span>
 <div>
-<h3 className="text-sm text-[rgb(var(--gold))] font-medium">{t('Sell on Potentia')}</h3>
+<h3 className="text-sm text-[rgb(var(--gold))] font-semibold">{t('Sell on Potentia')}</h3>
 <p className="text-[11px] text-[rgb(var(--muted))]">{t('Reach people actively improving themselves')}</p>
 </div>
 </div>
-<button onClick={() => setShowApply(true)} className="font-medium py-2 px-4 rounded-xl text-xs whitespace-nowrap" style={primaryBtn}>
+<button onClick={() => setShowApply(true)} className="font-semibold py-2.5 px-4 rounded-full text-xs whitespace-nowrap" style={primaryBtn}>
 {t('Become a Seller')}
 </button>
 </div>

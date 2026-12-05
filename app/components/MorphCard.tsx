@@ -7,6 +7,7 @@ import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { useLang } from '../../lib/i18n';
 import { track } from '../../lib/track';
 import { toAiImage, callAi, aiErrorText } from '../../lib/aiClient';
+import { saveMorph } from '../../lib/morphStore';
 import { Sparkles, Lock, Loader2, Download, Share2, RefreshCw, Crown } from 'lucide-react';
 
 const CONSENT_KEY = 'ptn_morph_ok';
@@ -136,6 +137,7 @@ setState('error');
 return;
 }
 setResult(r.data.image);
+void saveMorph(r.data.image); // shown on the Premium screen (stays on this phone)
 setLeft(r.data.left);
 setState('done');
 } catch {

@@ -4,7 +4,9 @@
 
 import React, { useEffect, useRef, useState } from 'react';
 import { track } from '../../lib/track';
-import { X, Crown, Loader2, Check, Gift } from 'lucide-react';
+import { X, Crown, Loader2, Check, Gift, Sparkles, ChevronLeft, ShieldCheck } from 'lucide-react';
+import { LOGO_SRC } from '../../lib/logo';
+import { lastMorph } from '../../lib/morphStore';
 import ProofUpload from './ProofUpload';
 import { useLang } from '../../lib/i18n';
 import {
@@ -47,6 +49,8 @@ skin?: boolean;
 };
 
 const primaryBtn: React.CSSProperties = { background: 'rgb(var(--gold))', color: 'rgb(var(--bg))' };
+/** how many days each plan lasts (for the "per day" price) */
+const DAYS: Record<string, number> = { '1week': 7, '1month': 30, '6months': 180, '1year': 365, skin_1week: 7, skin_1month: 30, skin_6months: 180 };
 
 export function QrBox({ src }: { src: string }) {
 const [missing, setMissing] = useState(false);
@@ -146,48 +150,114 @@ track('pay_open', { plan: selectedPlan, offer: !!offer });
 // eslint-disable-next-line react-hooks/exhaustive-deps
 }, []);
 
+// Kio-style hero: your latest AI morph ("your best version"), never a plain selfie. No morph yet: the P logo.
+const [hero, setHero] = useState<string | null>(null);
+useEffect(() => {
+if (skin) return; // Skin keeps the logo: no faces there
+let alive = true;
+lastMorph().then(img => {
+if (alive && img) setHero(img);
+});
+return () => {
+alive = false;
+};
+}, [skin]);
+
 const plan = PLANS[selectedPlan];
 const useOffer = offer && selectedPlan === '1month';
 const bank = BANKS.find(b => b.id === currency)!;
 
 return (
+<div className="fixed inset-0 flex items-stretch md:items-center justify-center z-50" style={{ background: 'rgb(0 0 0 / 0.75)', backdropFilter: 'blur(6px)' }}>
 <div
-className="fixed inset-0 flex items-end md:items-center justify-center p-0 md:p-4 z-50 backdrop-blur-sm"
-style={{ background: 'rgb(0 0 0 / 0.7)' }}
->
-<div
-className="w-full max-w-sm rounded-t-3xl md:rounded-3xl p-7 relative font-body max-h-[92vh] overflow-y-auto safe-bottom"
+className="w-full md:max-w-sm md:rounded-[36px] relative font-body overflow-y-auto"
 style={{
-background: 'linear-gradient(160deg, rgb(var(--gold) / 0.08), rgb(var(--surface) / 0.97) 45%)',
-border: '1px solid rgb(var(--gold) / 0.25)',
+background: 'rgb(var(--bg))',
+border: '1px solid rgb(var(--muted) / 0.14)',
+paddingBottom: 'max(env(safe-area-inset-bottom), 20px)',
+maxHeight: '100dvh',
 }}
 >
+{step === 'select' && (
+<div className="p-3 pb-0" style={{ paddingTop: 'max(env(safe-area-inset-top), 12px)' }}>
+{/* hero card */}
+<div
+className="relative rounded-[32px] overflow-hidden"
+style={{ height: 'min(46vh, 380px)', background: 'radial-gradient(120% 90% at 50% 20%, rgb(var(--gold) / 0.28), rgb(var(--surface)) 70%)' }}
+>
+{hero ? (
+// eslint-disable-next-line @next/next/no-img-element
+<img src={hero} alt="" className="absolute inset-0 w-full h-full object-cover" style={{ filter: 'grayscale(1) contrast(1.08) brightness(0.92)' }} />
+) : (
+<div className="absolute inset-0 flex items-center justify-center">
+{/* eslint-disable-next-line @next/next/no-img-element */}
+<img src={LOGO_SRC} alt="" className="h-28 w-auto" style={{ filter: 'drop-shadow(0 10px 30px rgb(0 0 0 / 0.55)) drop-shadow(0 0 20px rgb(var(--gold) / 0.25))' }} />
+</div>
+)}
+<div className="absolute inset-0" style={{ background: 'linear-gradient(180deg, rgb(0 0 0 / 0.35) 0%, transparent 30%, transparent 45%, rgb(0 0 0 / 0.78) 100%)' }} />
 <button
 onClick={onClose}
 aria-label="Close"
-className="absolute top-4 right-4 w-8 h-8 rounded-full flex items-center justify-center text-[rgb(var(--muted))]"
-style={{ background: 'rgb(var(--muted) / 0.12)' }}
+className="absolute top-4 left-4 w-10 h-10 rounded-full flex items-center justify-center"
+style={{ background: 'rgb(0 0 0 / 0.45)', backdropFilter: 'blur(10px)', border: '1px solid rgb(255 255 255 / 0.15)' }}
 >
-<X className="w-4 h-4" />
+<ChevronLeft className="w-5 h-5 text-white" />
 </button>
-
-<div className="flex items-center gap-2 mb-6">
-<span className="w-8 h-8 rounded-xl flex items-center justify-center" style={{ background: 'rgb(var(--gold) / 0.14)' }}>
-<Crown className="w-4 h-4 text-[rgb(var(--gold))]" />
+<div className="absolute left-5 right-5 bottom-5">
+<span
+className="inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-[11px] font-medium text-white"
+style={{ background: 'rgb(255 255 255 / 0.16)', backdropFilter: 'blur(10px)', border: '1px solid rgb(255 255 255 / 0.2)' }}
+>
+{skin ? <Sparkles className="w-3 h-3" /> : <Crown className="w-3 h-3" />}
+{skin ? 'Potentia Skin' : 'Potentia Premium'}
 </span>
-<span className="font-display text-sm tracking-[0.15em] text-[rgb(var(--gold))] uppercase">{skin ? 'Potentia Skin' : t('Go Premium')}</span>
+<h2 className="mt-2 font-display text-[30px] leading-[1.05] font-semibold text-white">
+{skin ? L('Your skin, mapped', 'သင့်အသားအရေ မြေပုံ') : L('Your best version', 'သင့်ရဲ့ အကောင်းဆုံး ပုံစံ')}
+<Check className="inline w-5 h-5 ml-1.5 -mt-1 rounded-full p-0.5" style={{ background: 'white', color: 'black' }} />
+</h2>
+<p className="mt-1 text-[12px] text-white/75 leading-snug">
+{skin
+? L('Every map, skin age, dark-patch tracker and your routine.', 'မြေပုံအားလုံး၊ အသားအရေ အသက်၊ တင်းကွက် စောင့်ကြည့်ခြင်းနဲ့ သင့် routine။')
+: t('Unlimited scans, full measurement tables and all weak-point reports. Choose your plan.')}
+</p>
 </div>
+</div>
+</div>
+)}
 
+{step === 'pay' && (
+<div className="flex items-center justify-between px-5 pb-2" style={{ paddingTop: 'max(env(safe-area-inset-top), 16px)' }}>
+<button
+onClick={() => setStep('select')}
+aria-label={t('Back')}
+className="w-10 h-10 rounded-full flex items-center justify-center"
+style={{ background: 'rgb(var(--muted) / 0.12)', border: '1px solid rgb(var(--muted) / 0.14)' }}
+>
+<ChevronLeft className="w-5 h-5 text-[rgb(var(--gold))]" />
+</button>
+<span className="font-display text-[15px] font-semibold text-[rgb(var(--gold))]">{planName(selectedPlan)}</span>
+<button
+onClick={onClose}
+aria-label="Close"
+className="w-10 h-10 rounded-full flex items-center justify-center"
+style={{ background: 'rgb(var(--muted) / 0.12)', border: '1px solid rgb(var(--muted) / 0.14)' }}
+>
+<X className="w-4 h-4 text-[rgb(var(--muted-hover))]" />
+</button>
+</div>
+)}
+
+<div className="px-5 pt-5">
 {step === 'select' ? (
 <>
 {onStartTrial && (
 <button
 onClick={onStartTrial}
 disabled={startingTrial}
-className="w-full flex items-center gap-3 rounded-2xl p-4 mb-5 text-left disabled:opacity-60"
+className="w-full flex items-center gap-3 rounded-[22px] p-4 mb-4 text-left disabled:opacity-60"
 style={{ background: 'linear-gradient(135deg, rgb(var(--gold) / 0.22), rgb(var(--gold) / 0.06))', border: '1px solid rgb(var(--gold) / 0.6)' }}
 >
-<span className="w-10 h-10 rounded-xl flex items-center justify-center flex-shrink-0" style={{ background: 'rgb(var(--gold))' }}>
+<span className="w-10 h-10 rounded-full flex items-center justify-center flex-shrink-0" style={{ background: 'rgb(var(--gold))' }}>
 {startingTrial ? (
 <Loader2 className="w-5 h-5 animate-spin" style={{ color: 'rgb(var(--bg))' }} />
 ) : (
@@ -202,7 +272,7 @@ style={{ background: 'linear-gradient(135deg, rgb(var(--gold) / 0.22), rgb(var(-
 )}
 {offer && (
 <div
-className="rounded-2xl p-4 mb-5"
+className="rounded-[22px] p-4 mb-4"
 style={{ background: 'linear-gradient(135deg, rgb(var(--gold) / 0.25), rgb(var(--gold) / 0.06))', border: '1px solid rgb(var(--gold) / 0.7)' }}
 >
 <span className="text-[10px] tracking-[0.2em] text-[rgb(var(--gold))] uppercase font-bold block mb-1">🎁 {t('Trial offer · 48 hours only')}</span>
@@ -213,7 +283,7 @@ style={{ background: 'linear-gradient(135deg, rgb(var(--gold) / 0.25), rgb(var(-
 )}
 {promoActive() && !offer && !skin && (
 <div
-className="rounded-2xl px-4 py-3 mb-5 flex items-center justify-between gap-3"
+className="rounded-full px-4 py-2.5 mb-4 flex items-center justify-between gap-3"
 style={{ background: 'linear-gradient(135deg, rgb(var(--gold) / 0.22), rgb(var(--gold) / 0.05))', border: '1px solid rgb(var(--gold) / 0.6)' }}
 >
 <span className="text-[11px] tracking-[0.15em] text-[rgb(var(--gold))] uppercase font-bold">🔥 {t('Launch promo')}</span>
@@ -222,74 +292,61 @@ style={{ background: 'linear-gradient(135deg, rgb(var(--gold) / 0.22), rgb(var(-
 </span>
 </div>
 )}
-<p className="text-sm text-[rgb(var(--muted-hover))] mb-5 leading-relaxed">
-{skin
-? L('Skin maps on your own face, skin age, your skin in 10 years, weekly progress and your routine. Choose your plan.', 'သင့်မျက်နှာပေါ်က အသားအရေ မြေပုံ၊ အသားအရေ အသက်၊ ၁၀ နှစ်နောက် သင့်အသားအရေ၊ အပတ်စဉ် တိုးတက်မှုနဲ့ သင့် routine။ Plan ရွေးပါ။')
-: t('Unlimited scans, full measurement tables and all weak-point reports. Choose your plan.')}
-</p>
-<div className="space-y-3 mb-7">
+<p className="text-center text-[15px] font-semibold text-[rgb(var(--gold))] mb-4">{L('Select your plan', 'Plan ရွေးပါ')}</p>
+<div className="space-y-3.5 mb-6">
 {(skin ? SKIN_PLAN_IDS : PLAN_IDS).map(id => {
-const p = PLANS[id];
 const active = selectedPlan === id;
 const was = regularMmk(id);
 const now = offer && id === '1month' ? trialOfferMmk() : planMmk(id);
 const off = percentOff(now, was);
+const days = DAYS[id];
+const best = id === '1year' || id === 'skin_6months';
+const tag = off > 0 ? L(`Save ${off}%`, `${off}% သက်သာ`) : best ? L('Best value', 'အတန်ဆုံး') : id === '1day' ? L('Cheapest', 'ဈေးအသက်သာဆုံး') : null;
 return (
+<div key={id} className="relative pt-2">
+{tag && (
+<span
+className="absolute left-4 top-0 z-10 rounded-full px-2.5 py-0.5 text-[10px] font-bold"
+style={active || off > 0 ? { background: 'rgb(var(--gold))', color: 'rgb(var(--bg))' } : { background: 'rgb(var(--muted-hover))', color: 'rgb(var(--bg))' }}
+>
+{tag}
+</span>
+)}
 <button
-key={id}
 onClick={() => {
 setSelectedPlan(id);
 track('plan_pick', { plan: id });
 }}
-className="w-full flex items-center justify-between p-4 rounded-2xl transition-all text-left"
+className="w-full flex items-center gap-3 px-4 py-4 rounded-[22px] transition-all text-left"
 style={{
-background: active ? 'rgb(var(--gold) / 0.1)' : 'rgb(var(--surface) / 0.5)',
-border: `1px solid ${active ? 'rgb(var(--gold) / 0.6)' : 'rgb(var(--muted) / 0.18)'}`,
-boxShadow: active ? '0 0 16px rgb(var(--gold) / 0.15)' : 'none',
+background: active ? 'rgb(var(--gold) / 0.1)' : 'rgb(var(--surface) / 0.6)',
+border: `1.5px solid ${active ? 'rgb(var(--gold))' : 'rgb(var(--muted) / 0.16)'}`,
 }}
 >
-<div>
-<div className="flex items-center gap-2 mb-0.5">
-<span className="text-sm text-[rgb(var(--gold))] font-medium">{planName(id)}</span>
-{id !== '1day' && id !== 'skin_report' && (
-<span className="text-[10px] text-[rgb(var(--muted))]">· {L(PLAN_LENGTH[id][0], PLAN_LENGTH[id][1])}</span>
-)}
-{id === '1day' && (
-<span className="text-[9px] font-semibold rounded-full px-2 py-0.5" style={{ background: 'rgb(var(--gold) / 0.15)', color: 'rgb(var(--gold))' }}>
-{L('Cheapest', 'ဈေးအသက်သာဆုံး')}
-</span>
-)}
-{id === '1week' && (
-<span className="text-[9px] font-semibold rounded-full px-2 py-0.5" style={{ background: 'rgb(var(--gold) / 0.15)', color: 'rgb(var(--gold))' }}>
-{L('Try it', 'စမ်းကြည့်ရန်')}
-</span>
-)}
-{off > 0 && (
 <span
-className="text-[9px] font-bold rounded-full px-2 py-0.5"
-style={{ background: 'rgb(var(--gold))', color: 'rgb(var(--bg))' }}
+className="w-[22px] h-[22px] rounded-full flex items-center justify-center flex-shrink-0"
+style={{ border: `2px solid ${active ? 'rgb(var(--gold))' : 'rgb(var(--muted) / 0.45)'}` }}
 >
--{off}%
+{active && <span className="w-[10px] h-[10px] rounded-full" style={{ background: 'rgb(var(--gold))' }} />}
 </span>
-)}
-</div>
-{now < was ? (
-<span className="block">
-<s className="text-[11px] text-[rgb(var(--muted))] opacity-70">{fmtMMK(was)}</s>
-<span className="block text-sm text-[rgb(var(--gold))] font-bold">
-{fmtMMK(now)} <span className="text-[11px] font-normal text-[rgb(var(--muted))]">· {fmtTHB(planThb(now, rate))}</span>
+<span className="flex-1 min-w-0">
+<span className="block text-[16px] font-semibold text-[rgb(var(--gold))] leading-tight">{planName(id)}</span>
+<span className="block text-[11px] text-[rgb(var(--muted))]">{L(PLAN_LENGTH[id][0], PLAN_LENGTH[id][1])}</span>
+</span>
+<span className="text-right flex-shrink-0">
+{now < was && <s className="block text-[10px] text-[rgb(var(--muted))] opacity-70">{fmtMMK(was)}</s>}
+<span className="block text-[15px] font-bold text-[rgb(var(--gold))] leading-tight">{fmtMMK(now)}</span>
+<span className="block text-[10px] text-[rgb(var(--muted))]">
+{days ? L(`≈ ${fmtMMK(Math.round(now / days))} / day`, `တစ်ရက် ≈ ${fmtMMK(Math.round(now / days))}`) : fmtTHB(planThb(now, rate))}
 </span>
 </span>
-) : (
-<span className="text-xs text-[rgb(var(--muted))]">
-{fmtMMK(now)} · {fmtTHB(planThb(now, rate))}
-</span>
-)}
-<span className="block text-[10px] text-[rgb(var(--muted))] mt-0.5 leading-relaxed">
+</button>
+{active && (
+<p className="px-4 pt-2 text-[11px] text-[rgb(var(--muted-hover))] leading-relaxed">
 {isSkinPlan(id)
 ? id === 'skin_report'
 ? L('One full skin report: all maps, skin age and your skin in 10 years.', 'အသားအရေ report တစ်ခု အပြည့်အစုံ: မြေပုံအားလုံး၊ အသားအရေ အသက်နဲ့ ၁၀ နှစ်နောက် သင့်အသားအရေ။')
-: L('Unlimited skin scans, all maps, skin age, weekly progress, your routine, 10-year preview (2 a day).', 'Skin scan အကန့်အသတ်မရှိ၊ မြေပုံအားလုံး၊ အသားအရေ အသက်၊ အပတ်စဉ် တိုးတက်မှု၊ routine၊ ၁၀ နှစ် preview (တစ်ရက် ၂ ကြိမ်)။')
+: L('Unlimited skin scans, all maps, skin age, dark-patch tracker, Glow Challenge, your routine, 10-year preview.', 'Skin scan အကန့်အသတ်မရှိ၊ မြေပုံအားလုံး၊ အသားအရေ အသက်၊ တင်းကွက် စောင့်ကြည့်ခြင်း၊ Glow Challenge၊ routine၊ ၁၀ နှစ် preview။')
 : LITE_TIERS.includes(id)
 ? L(
 'A taste: unlimited scans, all weak points, skin results, potential score. No plan, no progress photos, no AI morph.',
@@ -299,10 +356,9 @@ style={{ background: 'rgb(var(--gold))', color: 'rgb(var(--bg))' }}
 'Everything: your full plan, what to do for your skin, all measurements, progress photos, AI morph.',
 'အားလုံးပါ: သင့်အတွက် plan အပြည့်အစုံ၊ အသားအရေအတွက် လုပ်ရမယ့်အရာ၊ တိုင်းတာချက်အားလုံး၊ တိုးတက်မှု ဓာတ်ပုံများ၊ AI morph။'
 )}
-</span>
+</p>
+)}
 </div>
-{active && <Check className="w-4 h-4 text-[rgb(var(--gold))] flex-shrink-0" />}
-</button>
 );
 })}
 </div>
@@ -311,9 +367,19 @@ onClick={() => {
 track('pay_step', { plan: selectedPlan, currency });
 setStep('pay');
 }}
-className="w-full font-medium py-3.5 rounded-xl text-[13px] tracking-wide" style={primaryBtn}>
+className="w-full font-semibold py-4 rounded-full text-[15px]"
+style={{ ...primaryBtn, boxShadow: '0 10px 28px rgb(var(--gold) / 0.35)' }}
+>
 {t('Continue')}
 </button>
+<p className="flex items-center justify-center gap-1.5 text-center text-[12px] text-[rgb(var(--muted-hover))] mt-3">
+<ShieldCheck className="w-3.5 h-3.5" /> {L('Pay with your bank app QR · no card needed', 'ဘဏ် app QR နဲ့ ပေးချေ · ကတ် မလို')}
+</p>
+<p className="text-center text-[11px] text-[rgb(var(--muted))] mt-1.5 mb-2">
+<a href="/terms" target="_blank" className="underline underline-offset-2">
+{t('Terms of Use')}
+</a>
+</p>
 </>
 ) : (
 <>
@@ -353,7 +419,7 @@ placeholder="HTOO"
 autoCapitalize="characters"
 autoCorrect="off"
 spellCheck={false}
-className="w-full rounded-xl px-4 py-3 bg-transparent text-[rgb(var(--gold))] tracking-[0.15em] focus:outline-none"
+className="w-full rounded-full px-5 py-3 bg-transparent text-[rgb(var(--gold))] tracking-[0.15em] focus:outline-none"
 style={{ border: '1px solid rgb(var(--muted) / 0.25)', fontSize: 16 }}
 />
 {affName && !affError && (
@@ -367,8 +433,8 @@ style={{ border: '1px solid rgb(var(--muted) / 0.25)', fontSize: 16 }}
 <button
 onClick={sendPayment}
 disabled={submitting || sending || !proofPath}
-className="w-full flex items-center justify-center gap-2 disabled:opacity-50 font-medium py-3.5 rounded-xl text-[13px] tracking-wide"
-style={primaryBtn}
+className="w-full flex items-center justify-center gap-2 disabled:opacity-50 font-semibold py-4 rounded-full text-[15px]"
+style={{ ...primaryBtn, boxShadow: '0 10px 28px rgb(var(--gold) / 0.3)' }}
 >
 {submitting || sending ? <Loader2 className="w-4 h-4 animate-spin" /> : t("I've Sent Payment")}
 </button>
@@ -385,11 +451,9 @@ style={primaryBtn}
 </a>
 </p>
 
-<button onClick={() => setStep('select')} className="w-full text-center text-xs text-[rgb(var(--muted))] mt-4">
-{t('Back')}
-</button>
 </>
 )}
+</div>
 </div>
 </div>
 );

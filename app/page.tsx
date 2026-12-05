@@ -591,7 +591,7 @@ to { opacity: 1; transform: translateY(0); filter: blur(0); }
 @keyframes appEnter { from { opacity: 0; } to { opacity: 1; } }
 .app-enter { animation: appEnter 0.5s ease-out both; }
 @keyframes logoFloat { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-3px); } }
-.logo-float { animation: logoFloat 3.2s ease-in-out infinite; filter: drop-shadow(0 0 8px rgb(var(--gold) / 0.5)); }
+.logo-float { filter: drop-shadow(0 2px 6px rgb(0 0 0 / 0.45)); } /* still, no bobbing */
 `}</style>
 
 <LanguageStyles />

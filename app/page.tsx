@@ -630,7 +630,8 @@ style={{ background: 'rgb(var(--gold) / 0.12)', border: '1px solid rgb(var(--gol
 {onTrial ? t('Free trial') : t("Premium")}
 {premiumUntil && (() => {
 const d = Math.ceil((new Date(premiumUntil).getTime() - Date.now()) / 86400000);
-return <span className="opacity-70 normal-case tracking-normal">· {t('{n}d left', { n: d })}</span>;
+// team / admin accounts run for decades: say "Lifetime" instead of "36496d left"
+return <span className="opacity-70 normal-case tracking-normal">· {d > 3650 ? L('Lifetime', 'တစ်သက်တာ') : t('{n}d left', { n: d })}</span>;
 })()}
 </div>
 </div>

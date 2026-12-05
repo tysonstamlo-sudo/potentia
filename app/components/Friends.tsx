@@ -10,6 +10,7 @@ import { notify } from '../../lib/notify';
 import { faceTier } from '../../lib/faceAnalysis';
 import { Sheet } from './shopShared';
 import { UserPlus, Check, X, Search, Flame, Trophy, TrendingUp, TrendingDown, Lock, Loader2, ChevronRight, Swords, BadgeCheck } from 'lucide-react';
+import PlanBadge from './PlanBadge';
 
 type MyStats = { totalXP: number; level: number; streak: number };
 type SearchResult = { id: string; username: string; total_xp: number; level: number };
@@ -28,6 +29,7 @@ scans: number;
 last_scan_at: string | null;
 is_me: boolean;
 score_hidden: boolean;
+badge?: string | null;
 };
 type FriendProgress = {
 username: string;
@@ -296,7 +298,7 @@ return (
 </div>
 </div>
 <p className="mt-3 text-center font-display text-xl font-semibold text-[rgb(var(--gold))] flex items-center justify-center gap-1.5">
-{me?.username ?? L('You', 'သင်')} <BadgeCheck className="w-5 h-5" />
+{me?.username ?? L('You', 'သင်')} <BadgeCheck className="w-5 h-5" /> <PlanBadge badge={me?.badge} />
 </p>
 <p className="text-center text-[12px] text-[rgb(var(--muted-hover))] mt-0.5">
 {L('Level', 'Level')} {myStats.level} · {me && !me.score_hidden ? tierOf(me.score, me.gender, me.scans) ?? L('No scan yet', 'Scan မလုပ်ရသေး') : L('Score private', 'အမှတ် လျှို့ဝှက်')} · <Flame className="w-3 h-3 inline -mt-0.5" /> {myStats.streak}
@@ -408,7 +410,7 @@ style={i < 3 ? { background: MEDAL[i], color: '#111' } : { color: 'rgb(var(--mut
 <Avatar url={r.avatar_url} name={r.username} />
 <span className="flex-1 min-w-0">
 <span className="block text-sm text-[rgb(var(--gold))] font-medium truncate">
-{r.username} {r.is_me && <span className="text-[10px] text-[rgb(var(--muted))]">{L('(you)', '(သင်)')}</span>}
+{r.username} <PlanBadge badge={r.badge} compact /> {r.is_me && <span className="text-[10px] text-[rgb(var(--muted))]">{L('(you)', '(သင်)')}</span>}
 </span>
 <span className="block text-[11px] text-[rgb(var(--muted))] truncate">
 {r.score_hidden ? L('Score private', 'အမှတ် လျှို့ဝှက်') : tierOf(r.score, r.gender, r.scans) ?? L('No scan yet', 'Scan မလုပ်ရသေး')} · <Flame className="w-3 h-3 inline -mt-0.5" /> {r.streak}

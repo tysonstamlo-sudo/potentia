@@ -34,6 +34,9 @@ type Currency,
 import { useThbRate } from '../../lib/fx';
 import { applyAffiliateCode, checkAffiliateCode, cleanCode, savedAffiliate } from '../../lib/affiliate';
 import { PAYMENT_HOURS, PAYMENT_SPEED } from '../../lib/brand';
+import { supabase } from '../../lib/supabase';
+import { payCode } from '../../lib/payCode';
+import { Copy } from 'lucide-react';
 
 type PremiumModalProps = {
 onClose: () => void;
@@ -152,6 +155,12 @@ track('pay_open', { plan: selectedPlan, offer: !!offer });
 
 // Kio-style hero: your latest AI morph ("your best version"), never a plain selfie. No morph yet: the P logo.
 const [hero, setHero] = useState<string | null>(null);
+const [uid, setUid] = useState<string | null>(null);
+const [codeCopied, setCodeCopied] = useState(false);
+useEffect(() => {
+supabase.auth.getSession().then(({ data }: { data: { session: { user: { id: string } } | null } }) => setUid(data.session?.user.id ?? null));
+}, []);
+const code = payCode(uid);
 useEffect(() => {
 if (skin) return; // Skin keeps the logo: no faces there
 let alive = true;
@@ -352,9 +361,19 @@ style={{ border: `2px solid ${active ? 'rgb(var(--gold))' : 'rgb(var(--muted) / 
 'A taste: unlimited scans, all weak points, skin results, potential score. No plan, no progress photos, no AI morph.',
 'အစမ်း: scan အကန့်အသတ်မရှိ၊ အားနည်းချက်အားလုံး၊ အသားအရေ ရလဒ်၊ potential အမှတ်။ Plan၊ တိုးတက်မှု ဓာတ်ပုံနဲ့ AI morph မပါပါ။'
 )
+: id === '1year'
+? L(
+'Everything in Gold, plus 20 AI morphs a day, a 💎 Platinum badge on Rankings & Friends, and always first in line when we check payments. Lowest price per day.',
+'Gold ထဲက အားလုံး + တစ်ရက် AI morph ၂၀ ကြိမ်၊ Rankings နဲ့ Friends မှာ 💎 Platinum badge၊ ငွေပေးချေမှု အမြဲ အရင်ဆုံး စစ်ပေး။ တစ်ရက်စာ ဈေးအသက်သာဆုံး။'
+)
+: id === '6months'
+? L(
+'Everything in Silver, plus 10 AI morphs a day, a 👑 Gold badge on Rankings & Friends, and priority payment checks.',
+'Silver ထဲက အားလုံး + တစ်ရက် AI morph ၁၀ ကြိမ်၊ Rankings နဲ့ Friends မှာ 👑 Gold badge၊ ငွေပေးချေမှု ဦးစားပေး စစ်ပေး။'
+)
 : L(
-'Everything: your full plan, what to do for your skin, all measurements, progress photos, AI morph.',
-'အားလုံးပါ: သင့်အတွက် plan အပြည့်အစုံ၊ အသားအရေအတွက် လုပ်ရမယ့်အရာ၊ တိုင်းတာချက်အားလုံး၊ တိုးတက်မှု ဓာတ်ပုံများ၊ AI morph။'
+'Everything: your full plan, what to do for your skin, all measurements, progress photos, AI morph 5 a day.',
+'အားလုံးပါ: plan အပြည့်အစုံ၊ အသားအရေအတွက် လုပ်ရမယ့်အရာ၊ တိုင်းတာချက်အားလုံး၊ တိုးတက်မှု ဓာတ်ပုံများ၊ တစ်ရက် AI morph ၅ ကြိမ်။'
 )}
 </p>
 )}
@@ -362,6 +381,32 @@ style={{ border: `2px solid ${active ? 'rgb(var(--gold))' : 'rgb(var(--muted) / 
 );
 })}
 </div>
+{!skin && (
+<div className="mb-6 rounded-[22px] overflow-hidden" style={{ border: '1px solid rgb(var(--muted) / 0.16)' }}>
+<div className="grid grid-cols-4 text-center text-[11px] font-semibold py-2.5" style={{ background: 'rgb(var(--muted) / 0.08)' }}>
+<span />
+<span className="text-[rgb(var(--muted-hover))]">Silver</span>
+<span style={{ color: '#E8B93A' }}>Gold</span>
+<span style={{ color: '#C9D4DE' }}>Platinum</span>
+</div>
+{(
+[
+[L('AI morphs / day', 'တစ်ရက် AI morph'), '5', '10', '20'],
+[L('Badge', 'Badge'), '–', '👑', '💎'],
+[L('Payment check', 'ငွေ စစ်ချိန်'), L('Normal', 'ပုံမှန်'), L('Priority', 'ဦးစားပေး'), L('First', 'အရင်ဆုံး')],
+] as const
+).map(([k, ...v]) => (
+<div key={k} className="grid grid-cols-4 text-center text-[12px] py-2.5" style={{ borderTop: '1px solid rgb(var(--muted) / 0.1)' }}>
+<span className="text-left pl-3 text-[11px] text-[rgb(var(--muted))]">{k}</span>
+{v.map((x, i) => (
+<span key={i} className="text-[rgb(var(--gold))] font-medium">
+{x}
+</span>
+))}
+</div>
+))}
+</div>
+)}
 <button
 onClick={() => {
 track('pay_step', { plan: selectedPlan, currency });
@@ -400,6 +445,30 @@ style={{ ...primaryBtn, boxShadow: '0 10px 28px rgb(var(--gold) / 0.35)' }}
 {t('Amount')}:{' '}
 <span className="text-[rgb(var(--gold))] font-semibold text-sm">{fmt(planPrice(selectedPlan, currency, rate, useOffer), currency)}</span>
 </p>
+
+{code && (
+<div className="mb-5 rounded-[22px] p-4 text-center" style={{ background: 'rgb(var(--gold) / 0.1)', border: '1px dashed rgb(var(--gold) / 0.6)' }}>
+<p className="text-[12px] text-[rgb(var(--muted-hover))]">
+{L('Write this code in the transfer note', 'ငွေလွှဲ မှတ်ချက် (note) ထဲမှာ ဒီကုဒ် ရေးပါ')}
+</p>
+<button
+onClick={() => {
+navigator.clipboard?.writeText(code).then(() => {
+setCodeCopied(true);
+setTimeout(() => setCodeCopied(false), 1800);
+});
+}}
+className="mt-2 inline-flex items-center gap-2 rounded-full px-4 py-2 font-display text-[22px] font-bold tracking-[0.12em] text-[rgb(var(--gold))]"
+style={{ background: 'rgb(var(--bg) / 0.5)' }}
+>
+{code}
+{codeCopied ? <Check className="w-4 h-4" /> : <Copy className="w-4 h-4 opacity-70" />}
+</button>
+<p className="text-[11px] text-[rgb(var(--muted))] mt-2">
+{L('So we can find your payment fast. It’s the same code every time.', 'သင့်ငွေလွှဲကို မြန်မြန် ရှာနိုင်ဖို့ပါ။ အမြဲ ဒီကုဒ်ပဲ။')}
+</p>
+</div>
+)}
 
 <div className="mb-5">
 <ProofUpload

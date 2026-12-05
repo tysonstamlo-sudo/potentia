@@ -13,6 +13,7 @@ import { PLANS, COMMISSION, fmt, fmtMMK, toMMK, planPrice, type Currency } from 
 import { getThbRate, resetThbRate } from '../../lib/fx';
 import { SURVEY_REASONS } from '../components/TrialSurvey';
 import { notify } from '../../lib/notify';
+import { payCode } from '../../lib/payCode';
 import { affiliateLink, cleanCode, type AffiliateNumbers } from '../../lib/affiliate';
 
 const ADMIN_USER_ID = '0ae23fa9-66ba-446d-8f3d-a06d49ee8760';
@@ -263,7 +264,13 @@ setRate(String(r));
 if (p.error) console.error('pending', p.error);
 if (a.error) console.error('approved', a.error);
 if (s.error) console.error('sellers', s.error);
-setPending((p.data as unknown as PremiumRequest[]) ?? []);
+// Platinum first, then Gold, then everyone else (oldest first inside each group)
+const prio = (r: PremiumRequest) => (r.plan === '1year' ? 0 : r.plan === '6months' ? 1 : 2);
+setPending(
+(((p.data as unknown as PremiumRequest[]) ?? []).slice() as PremiumRequest[]).sort(
+(a, b) => prio(a) - prio(b) || new Date(a.created_at).getTime() - new Date(b.created_at).getTime()
+)
+);
 setApproved((a.data as unknown as PremiumRequest[]) ?? []);
 setSellers((s.data as unknown as SellerApp[]) ?? []);
 setLoading(false);
@@ -727,6 +734,18 @@ return (
 </p>
 <p className="text-[11px] text-[rgb(var(--muted))] truncate">{req.profiles?.email}</p>
 <p className="text-[11px] text-[rgb(var(--muted))] mt-0.5">{timeAgo(req.created_at)}</p>
+<p className="text-[11px] mt-1">
+<span className="text-[rgb(var(--muted))]">Note: </span>
+<span className="font-semibold tracking-wider text-[rgb(var(--gold))]">{payCode(req.user_id)}</span>
+</p>
+{(req.plan === '1year' || req.plan === '6months') && (
+<span
+className="inline-block mt-1.5 rounded-full px-2 py-0.5 text-[10px] font-bold"
+style={req.plan === '1year' ? { background: 'linear-gradient(135deg,#F4F7FA,#A9B6C4)', color: '#1C2530' } : { background: 'linear-gradient(135deg,#F7D774,#C8961E)', color: '#2A1D00' }}
+>
+{req.plan === '1year' ? '💎 PLATINUM · FIRST' : '👑 GOLD · PRIORITY'}
+</span>
+)}
 </div>
 <div className="text-right flex-shrink-0">
 <p className="text-sm text-[rgb(var(--muted-hover))]">{plan?.label ?? req.plan}</p>
@@ -1527,6 +1546,9 @@ className="mt-4 rounded-2xl px-4 py-3 text-[13px] font-medium"
 style={{ background: 'rgb(var(--gold) / 0.12)', border: '1px solid rgb(var(--gold) / 0.35)', color: 'rgb(var(--gold))' }}
 >
 {cur === 'THB' ? '🇹🇭 Open your Thai bank app' : '🇲🇲 Open your Myanmar bank app'} and check {fmt(dueOf(req), cur)} arrived.
+<span className="block mt-1.5 text-[12px] font-normal text-[rgb(var(--muted-hover))]">
+The transfer note should say <b className="text-[rgb(var(--gold))] tracking-wider">{payCode(req.user_id)}</b>. No code or a different one: check carefully.
+</span>
 </div>
 
 {req.proof_path ? (

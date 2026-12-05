@@ -1,13 +1,12 @@
 // app/api/ai/morph/route.ts — "Your best version": the same person at their realistic peak.
-// Silver, Gold and Platinum only. 5 per day. The photo is sent to Google's AI and not stored by Potentia.
+// Silver 5, Gold 10, Platinum 20 a day (set in lib/serverAuth.ts). The photo is sent to Google's AI and not stored by Potentia.
 
-import { getUser, hasPaidPremium, takeAiCredit, refundAiCredit, parseDataUrl } from '../../../../lib/serverAuth';
+import { getUser, morphPerDay, takeAiCredit, refundAiCredit, parseDataUrl } from '../../../../lib/serverAuth';
 import { aiReady, editImage } from '../../../../lib/gemini';
 
 export const dynamic = 'force-dynamic';
 export const maxDuration = 60;
 
-const PER_DAY = 5;
 
 function prompt(gender: 'male' | 'female') {
 const male = gender === 'male';
@@ -61,7 +60,9 @@ return [
 export async function POST(req: Request) {
 const user = await getUser(req);
 if (!user) return Response.json({ code: 'auth' }, { status: 401 });
-if (!(await hasPaidPremium(user.id))) return Response.json({ code: 'premium' }, { status: 403 });
+// Silver 5 · Gold 10 · Platinum 20 a day (0 = plan without the morph)
+const perDay = await morphPerDay(user.id);
+if (perDay <= 0) return Response.json({ code: 'premium' }, { status: 403 });
 if (!aiReady()) return Response.json({ code: 'not_ready' }, { status: 503 });
 
 const body = (await req.json().catch(() => ({}))) as { image?: string; gender?: string };
@@ -69,8 +70,8 @@ const image = parseDataUrl(body.image);
 if (!image) return Response.json({ code: 'bad_image' }, { status: 400 });
 const gender = body.gender === 'female' ? 'female' : 'male';
 
-const left = await takeAiCredit(user.id, 'morph', PER_DAY);
-if (left < 0) return Response.json({ code: 'limit', perDay: PER_DAY }, { status: 429 });
+const left = await takeAiCredit(user.id, 'morph', perDay);
+if (left < 0) return Response.json({ code: 'limit', perDay }, { status: 429 });
 
 try {
 const out = await editImage(image, prompt(gender));

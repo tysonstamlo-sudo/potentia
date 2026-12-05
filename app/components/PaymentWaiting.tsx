@@ -10,6 +10,7 @@ import { supabase } from '../../lib/supabase';
 import { useLang } from '../../lib/i18n';
 import { PLANS, PLAN_LENGTH, planName, fmt, type Currency } from '../../lib/payments';
 import { PAYMENT_HOURS, PAYMENT_SPEED } from '../../lib/brand';
+import { payCode } from '../../lib/payCode';
 import { Check, Crown, Sparkles, ShieldCheck } from 'lucide-react';
 
 type Req = { id: string; plan: string; status: string; created_at: string; currency: string | null; amount_paid: number | null };
@@ -47,7 +48,16 @@ document.removeEventListener('visibilitychange', onShow);
 const sentAt = req ? new Date(req.created_at).toLocaleTimeString(lang === 'my' ? 'my-MM' : 'en-GB', { hour: '2-digit', minute: '2-digit' }) : '';
 const steps: { label: string; sub: string; state: 'done' | 'now' | 'next' }[] = [
 { label: L('Payment sent', 'ငွေလွှဲ ပို့ပြီး'), sub: sentAt, state: 'done' },
-{ label: L('Checking your transfer', 'ငွေလွှဲမှု စစ်ဆေးနေ'), sub: L(`Usually ${PAYMENT_SPEED.en}`, `ပုံမှန် ${PAYMENT_SPEED.my}`), state: 'now' },
+{
+label: L('Checking your transfer', 'ငွေလွှဲမှု စစ်ဆေးနေ'),
+sub:
+req?.plan === '1year'
+? L('💎 Platinum: you’re first in line', '💎 Platinum: အရင်ဆုံး စစ်ပေးနေ')
+: req?.plan === '6months'
+? L('👑 Gold: priority check', '👑 Gold: ဦးစားပေး စစ်ပေးနေ')
+: L(`Usually ${PAYMENT_SPEED.en}`, `ပုံမှန် ${PAYMENT_SPEED.my}`),
+state: 'now',
+},
 { label: req?.plan.startsWith('skin_') ? L('Potentia Skin on', 'Potentia Skin ဖွင့်') : L('Premium on', 'Premium ဖွင့်'), sub: L("We'll notify you", 'Notification ပို့ပေးမယ်'), state: 'next' },
 ];
 
@@ -107,6 +117,9 @@ s.state === 'done'
 ))}
 </div>
 
+<p className="text-[11px] text-[rgb(var(--muted))] mb-2">
+{L('Your payment code', 'သင့် ငွေပေးချေမှု ကုဒ်')}: <b className="tracking-wider text-[rgb(var(--gold))]">{payCode(userId)}</b>
+</p>
 <p className="flex items-center gap-1.5 text-[11px] text-[rgb(var(--muted))] mt-1">
 <ShieldCheck className="w-3.5 h-3.5 flex-shrink-0" />
 {L(`We check payments ${PAYMENT_HOURS.en}. You can close the app — this updates by itself.`, `${PAYMENT_HOURS.my} အတွင်း စစ်ပါတယ်။ App ပိတ်ထားလည်း ရပါတယ် — အလိုအလျောက် ပြောင်းပါမယ်။`)}

@@ -49,6 +49,16 @@ const p = await profileOf(userId);
 return active(p) && PAID_TIERS.includes(p?.subscription_tier ?? '');
 }
 
+/** AI morphs per day by plan: Silver 5, Gold 10, Platinum 20 (the plans' real difference). */
+export const MORPH_PER_DAY: Record<string, number> = { '1month': 5, '6months': 10, '1year': 20 };
+
+/** How many morphs this person gets per day (0 = their plan has no morph). */
+export async function morphPerDay(userId: string): Promise<number> {
+const p = await profileOf(userId);
+if (!active(p)) return 0;
+return MORPH_PER_DAY[p?.subscription_tier ?? ''] ?? 0;
+}
+
 /**
 * Daily limit for AI features so nobody can run up the bill.
 * Returns how many are left today (after counting this one), or -1 if the limit is reached.

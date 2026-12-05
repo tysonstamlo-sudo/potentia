@@ -7,9 +7,10 @@ import { supabase } from '../../lib/supabase';
 import { Trophy, Flame, Crown, EyeOff, Eye, Camera } from 'lucide-react';
 import { useLang } from '../../lib/i18n';
 import { faceTier, type Gender } from '../../lib/faceAnalysis';
+import PlanBadge from './PlanBadge';
 
 type LevelRow = { username: string; total_xp: number; level: number; current_streak: number };
-type LooksRow = { rank: number; username: string; score: number; level: number; is_me: boolean; scans?: number; days_left?: number };
+type LooksRow = { rank: number; username: string; score: number; level: number; is_me: boolean; scans?: number; days_left?: number; badge?: string | null };
 
 /** Scan at least this often to stay on the looks ranking (keep in sync with rank_days() in rank-expiry.sql). */
 const RANK_DAYS = 14;
@@ -216,7 +217,7 @@ return (
 <RankBadge rank={Number(row.rank)} />
 <div className="flex-1 min-w-0">
 <p className={`text-sm truncate ${row.is_me ? 'text-[rgb(var(--gold))] font-medium' : 'text-[rgb(var(--muted-hover))]'}`}>
-{row.username} {row.is_me && <span className="text-[10px] text-[rgb(var(--muted))]">{t('(you)')}</span>}
+{row.username} <PlanBadge badge={row.badge} compact /> {row.is_me && <span className="text-[10px] text-[rgb(var(--muted))]">{t('(you)')}</span>}
 </p>
 <p className="text-[11px] text-[rgb(var(--muted))] mt-0.5">{t('Level {n}', { n: row.level })}</p>
 </div>

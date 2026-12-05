@@ -4,12 +4,13 @@ import React, { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { supabase } from '../lib/supabase';
 import { ThemeStyles, MarbleBackground, MarbleImage } from '../lib/theme';
-import { Flame, Trophy, Target, Star, CheckCircle2, ArrowRight, Droplets, Dumbbell, Sparkles, LogOut, Crown, Share2, Gift, Loader2, XCircle, X } from 'lucide-react';
+import { Target, Star, CheckCircle2, ArrowRight, Droplets, Dumbbell, Sparkles, Crown, Share2, Gift, XCircle, X, Clock } from 'lucide-react';
 import FaceScan from './components/FaceScan';
 import MorphStudio from './components/MorphStudio';
 import SaveAccount from './components/SaveAccount';
 import SkinStudio from './components/SkinStudio';
 import Progress from './components/Progress';
+import HomeHero, { type HomeBanner } from './components/HomeHero';
 import Marketplace from './components/Marketplace';
 import PremiumModal from './components/PremiumModal';
 import Leaderboard from './components/Leaderboard';
@@ -63,13 +64,15 @@ ready: boolean;
 const cardStyle: React.CSSProperties = {
 background: 'rgb(var(--surface) / 0.55)',
 border: '1px solid rgb(var(--muted) / 0.14)',
-backdropFilter: 'blur(10px)',
+backdropFilter: 'blur(14px)',
+WebkitBackdropFilter: 'blur(14px)',
 };
 
 const accentCardStyle: React.CSSProperties = {
-background: 'linear-gradient(160deg, rgb(var(--gold) / 0.08), rgb(var(--surface) / 0.3))',
-border: '1px solid rgb(var(--gold) / 0.2)',
-backdropFilter: 'blur(10px)',
+background: 'linear-gradient(160deg, rgb(var(--gold) / 0.12), rgb(var(--surface) / 0.4))',
+border: '1px solid rgb(var(--gold) / 0.25)',
+backdropFilter: 'blur(14px)',
+WebkitBackdropFilter: 'blur(14px)',
 };
 
 export default function Dashboard() {
@@ -501,14 +504,63 @@ const tasks = tasksForLevel(level);
 const daysDone = levelStatus?.days_done ?? 0;
 const daysReq = levelStatus?.days_required ?? daysRequired(level);
 const ringPct = Math.min((daysDone / daysReq) * 100, 100);
-const circumference = 2 * Math.PI * 44;
-const dashOffset = circumference - (ringPct / 100) * circumference;
 
-const achievements = [
-{ name: t('{n} Day Streak', { n: streak }), desc: t('Consistency is key'), icon: Flame, unlocked: streak > 0 },
-{ name: t('Level {n}', { n: level }), desc: t('On your way up'), icon: Target, unlocked: level > 1 },
-{ name: t('500 XP Earned'), desc: totalXP >= 500 ? t('Unlocked') : t('Keep going'), icon: Trophy, unlocked: totalXP >= 500 },
-];
+const openSkin = () => {
+setScanMode('skin');
+setActiveTab('scan');
+};
+
+// Swipeable offers on Home (most important first)
+const offerOn = !!offerEnds && offerEnds > Date.now() && premiumStatus !== 'pending';
+const homeBanners: HomeBanner[] = [];
+if (premiumStatus === 'pending')
+homeBanners.push({
+key: 'pending',
+icon: Clock,
+title: L('Checking your payment', 'ငွေပေးချေမှု စစ်ဆေးနေပါတယ်'),
+sub: L('Premium turns on as soon as we confirm it.', 'အတည်ပြုတာနဲ့ Premium ဖွင့်ပေးပါမယ်။'),
+});
+if (offerOn)
+homeBanners.push({
+key: 'offer',
+icon: Gift,
+strong: true,
+title: t('First month {price}', { price: fmtMMK(trialOfferMmk()) }),
+sub: t('Trial offer · ends in {h}h', { h: Math.max(1, Math.ceil(((offerEnds ?? 0) - Date.now()) / 3600000)) }),
+onClick: goPremium,
+});
+if (!isPremium && !trialUsed && premiumStatus !== 'pending')
+homeBanners.push({
+key: 'trial',
+icon: Gift,
+strong: !offerOn,
+title: startingTrial ? L('Starting your trial…', 'Trial စနေပါတယ်…') : t('Try Premium free for 7 days'),
+sub: t('Full face report, skin analysis and your complete plan. No payment needed.'),
+onClick: startingTrial ? undefined : startTrial,
+});
+else if (!isPremium && premiumStatus !== 'pending' && !offerOn)
+homeBanners.push({
+key: 'premium',
+icon: Crown,
+strong: true,
+title: premiumExpired ? t('Premium ended — Renew') : t('Go Premium'),
+sub: L('Your full report, complete plan and progress.', 'အပြည့်အစုံ report၊ အစီအစဉ်နဲ့ တိုးတက်မှု။'),
+onClick: goPremium,
+});
+homeBanners.push({
+key: 'skin',
+icon: Sparkles,
+title: 'Potentia Skin ✨',
+sub: L('Map your skin, track dark patches, see it in 10 years.', 'အသားအရေ မြေပုံ၊ တင်းကွက် စောင့်ကြည့်၊ ၁၀ နှစ်နောက် ကြည့်ပါ။'),
+onClick: openSkin,
+});
+homeBanners.push({
+key: 'glow',
+icon: Share2,
+title: t('Share my Glow Card'),
+sub: L('Show friends your score, level and streak.', 'သူငယ်ချင်းတွေကို အမှတ်၊ အဆင့်နဲ့ streak ပြပါ။'),
+onClick: () => setShowGlow(true),
+});
 
 if (checkingAuth) {
 return (
@@ -543,28 +595,33 @@ to { opacity: 1; transform: translateY(0); filter: blur(0); }
 `}</style>
 
 <LanguageStyles />
+<div
+aria-hidden
+className="pointer-events-none absolute inset-x-0 top-0 h-[520px] z-0"
+style={{ background: 'radial-gradient(120% 75% at 50% -10%, rgb(var(--gold) / 0.30), rgb(var(--gold) / 0.08) 45%, transparent 75%)' }}
+/>
 <div className="relative z-10 app-enter">
 <div
 className="max-w-6xl mx-auto px-4 sm:px-6 pb-28 md:pb-16 w-full"
 style={{ paddingTop: 'max(calc(env(safe-area-inset-top) + 12px), 52px)' }}
 >
 
-{/* Header: logo left, language + theme right. Premium badge sits on its own line so nothing overlaps. */}
+{/* Header: profile left, logo centre, language right (RedotPay style). */}
 <div className="flex items-center justify-between gap-3">
-<div className="flex items-center gap-3">
-{/* eslint-disable-next-line @next/next/no-img-element */}
-<img src={LOGO_SRC} alt="Potentia" className="h-9 w-auto flex-shrink-0 logo-float" />
-<span className="font-display text-lg tracking-[0.3em] text-[rgb(var(--gold))] uppercase">{t("Potentia")}</span>
-</div>
-<div className="flex items-center gap-2.5 flex-shrink-0">
-<LanguageToggle />
-<button onClick={() => setShowSettings(true)} aria-label="Settings" className="rounded-full">
-<Avatar url={avatarUrl} name={username} size={38} />
+<button onClick={() => setShowSettings(true)} aria-label="Settings" className="rounded-full p-0.5" style={{ border: '1px solid rgb(var(--muted) / 0.2)' }}>
+<Avatar url={avatarUrl} name={username} size={40} />
 </button>
+<div className="flex items-center gap-2">
+{/* eslint-disable-next-line @next/next/no-img-element */}
+<img src={LOGO_SRC} alt="" className="h-7 w-auto flex-shrink-0 logo-float" />
+<span className="font-display text-[15px] font-semibold tracking-[0.28em] text-[rgb(var(--gold))] uppercase">{t("Potentia")}</span>
+</div>
+<div className="rounded-full px-1.5 py-1 flex items-center" style={{ background: 'rgb(var(--surface) / 0.55)', border: '1px solid rgb(var(--muted) / 0.16)', backdropFilter: 'blur(14px)' }}>
+<LanguageToggle />
 </div>
 </div>
-<div className="flex items-center mt-3 mb-10 min-h-[28px]">
-{isPremium && (
+{isPremium ? (
+<div className="flex justify-center mt-3 mb-5">
 <div
 className="flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[10px] tracking-[0.15em] text-[rgb(var(--gold))] uppercase"
 style={{ background: 'rgb(var(--gold) / 0.12)', border: '1px solid rgb(var(--gold) / 0.3)' }}
@@ -576,8 +633,10 @@ const d = Math.ceil((new Date(premiumUntil).getTime() - Date.now()) / 86400000);
 return <span className="opacity-70 normal-case tracking-normal">· {t('{n}d left', { n: d })}</span>;
 })()}
 </div>
-)}
 </div>
+) : (
+<div className="h-6" />
+)}
 
 {/* Your payment was rejected: why, and pay again */}
 {activeTab === 'dashboard' && rejected && (
@@ -616,72 +675,27 @@ aria-label="Close"
 </div>
 )}
 
-{/* Welcome card: only on Home and Progress */}
+{/* Home hero: score, level, quick buttons, offers, recent scans */}
 {activeTab === 'dashboard' && (
-<div
-className="flex flex-col md:flex-row items-start md:items-center justify-between gap-10 mb-10 p-6 sm:p-8 rounded-2xl w-full"
-style={cardStyle}
->
-<div className="min-w-0">
-<div className="flex items-center gap-2 mb-5">
-<span
-className="w-1.5 h-1.5 rounded-full"
-style={{ background: 'rgb(var(--gold))', boxShadow: '0 0 8px rgb(var(--gold))' }}
+<div className="mb-6">
+<HomeHero
+userId={userId}
+score={steadyScore}
+tierLabel={tierLabel}
+level={level}
+rank={t(rankTitle(level))}
+streak={streak}
+xp={totalXP}
+banners={homeBanners}
+onScan={() => {
+setScanMode('face');
+setActiveTab('scan');
+}}
+onSkin={openSkin}
+onPlan={() => setShowPlan(true)}
+onShare={() => setShowGlow(true)}
+onSeeAll={() => document.getElementById('progress')?.scrollIntoView({ behavior: 'smooth' })}
 />
-<span className="font-body text-[10px] tracking-[0.25em] text-[rgb(var(--muted))] uppercase">{t("Readout \u00b7 Today")}</span>
-</div>
-<h1 className="font-display text-3xl sm:text-5xl md:text-6xl font-semibold tracking-tight mb-3 text-[rgb(var(--gold))] break-words">
-{(username ? t('Welcome back, {name}', { name: username }) : t('Your Ascent')).split(' ').map((word, idx) => (
-<span key={idx} className="word-reveal mr-[0.25em]" style={{ animationDelay: `${idx * 0.12}s` }}>
-{word}
-</span>
-))}
-</h1>
-<p className="font-body text-[rgb(var(--muted))] text-sm max-w-sm">
-{t("Guided by AI. Measured in what you actually do.")}
-</p>
-</div>
-
-<div className="flex flex-col items-center gap-4 flex-shrink-0">
-<div className="relative w-32 h-32 seal-ring">
-<svg className="w-32 h-32 -rotate-90" viewBox="0 0 108 108">
-<circle cx="54" cy="54" r="44" fill="none" style={{ stroke: 'rgb(var(--muted) / 0.15)' }} strokeWidth="7" />
-<circle
-cx="54" cy="54" r="44" fill="none"
-style={{ stroke: 'rgb(var(--gold))' }} strokeWidth="7"
-strokeDasharray={circumference}
-strokeDashoffset={dashOffset}
-strokeLinecap="round"
-/>
-</svg>
-<div className="absolute inset-0 flex flex-col items-center justify-center">
-<span className="font-display text-4xl font-bold text-[rgb(var(--gold))] leading-none">{level}</span>
-<span className="font-body text-[8px] tracking-[0.2em] text-[rgb(var(--muted))] uppercase mt-2">{t("Level")}</span>
-</div>
-</div>
-<button
-onClick={() => setActiveTab('scan')}
-className="font-display text-xs font-semibold rounded-full px-3 py-1"
-style={{ background: 'rgb(var(--gold) / 0.14)', color: 'rgb(var(--gold))', border: '1px solid rgb(var(--gold) / 0.35)' }}
->
-{tierLabel ?? t('Scan to get your tier')}
-</button>
-<button
-onClick={() => setShowGlow(true)}
-className="font-body flex items-center gap-1.5 text-[11px] font-semibold rounded-full px-3.5 py-1.5"
-style={{ background: 'rgb(var(--gold))', color: 'rgb(var(--bg))', boxShadow: '0 0 14px rgb(var(--gold) / 0.35)' }}
->
-<Share2 className="w-3 h-3" />
-{t('Share my Glow Card')}
-</button>
-<button
-onClick={handleLogout}
-className="font-body flex items-center gap-1.5 text-[11px] text-[rgb(var(--muted))] hover:text-[rgb(var(--gold))] transition-colors"
->
-<LogOut className="w-3 h-3" />
-{t("Log out")}
-</button>
-</div>
 </div>
 )}
 
@@ -770,52 +784,12 @@ isGuest
 <Marketplace />
 ) : (
 <>
-<div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-<div className="lg:col-span-2 space-y-6">
+<div className="max-w-2xl mx-auto">
+<div className="space-y-5">
 {trialMsg && (
 <div className="p-4 rounded-2xl text-sm text-[rgb(var(--gold))]" style={accentCardStyle}>
 {trialMsg}
 </div>
-)}
-
-{!isPremium && !trialUsed && premiumStatus !== 'pending' && (
-<div className="p-5 rounded-2xl flex items-center justify-between gap-4" style={accentCardStyle}>
-<div className="flex items-start gap-3 min-w-0">
-<span className="w-10 h-10 rounded-xl flex items-center justify-center flex-shrink-0" style={{ background: 'rgb(var(--gold))' }}>
-<Gift className="w-5 h-5" style={{ color: 'rgb(var(--bg))' }} />
-</span>
-<div className="min-w-0">
-<p className="font-body text-sm font-semibold text-[rgb(var(--gold))]">{t('Try Premium free for 7 days')}</p>
-<p className="font-body text-[11px] text-[rgb(var(--muted-hover))] leading-relaxed">
-{t('Full face report, skin analysis and your complete plan. No payment needed.')}
-</p>
-</div>
-</div>
-<button
-onClick={startTrial}
-disabled={startingTrial}
-className="font-body flex-shrink-0 flex items-center gap-1.5 font-semibold py-2.5 px-4 rounded-xl text-xs disabled:opacity-60"
-style={{ background: 'rgb(var(--gold))', color: 'rgb(var(--bg))' }}
->
-{startingTrial ? <Loader2 className="w-4 h-4 animate-spin" /> : t('Start free')}
-</button>
-</div>
-)}
-
-{offerEnds && offerEnds > Date.now() && premiumStatus !== 'pending' && (
-<button
-onClick={goPremium}
-className="w-full text-left p-5 rounded-2xl"
-style={{ background: 'linear-gradient(135deg, rgb(var(--gold) / 0.28), rgb(var(--gold) / 0.06))', border: '1px solid rgb(var(--gold) / 0.7)', boxShadow: '0 0 30px rgb(var(--gold) / 0.18)' }}
->
-<span className="font-body text-[10px] tracking-[0.25em] text-[rgb(var(--gold))] uppercase font-bold block mb-1">
-🎁 {t('Trial offer · ends in {h}h', { h: Math.max(1, Math.ceil((offerEnds - Date.now()) / 3600000)) })}
-</span>
-<span className="font-display text-xl font-bold text-[rgb(var(--gold))] block">
-{t('First month {price}', { price: fmtMMK(trialOfferMmk()) })}
-</span>
-<span className="font-body text-xs text-[rgb(var(--muted-hover))]">{t('Normally {price}. Keep your full report, plan and progress.', { price: fmtMMK(planMmk('1month')) })}</span>
-</button>
 )}
 
 {userId && <NutritionCard userId={userId} onOpen={() => setShowNutrition(true)} refreshKey={nutritionKey} />}
@@ -967,97 +941,10 @@ border: done ? '1px solid rgb(var(--gold))' : '1px solid rgb(var(--muted) / 0.35
 </div>
 </div>
 
-<div className="space-y-4">
-<div className="p-6 rounded-2xl space-y-5" style={cardStyle}>
-<div>
-<span className="font-body text-[10px] tracking-[0.2em] text-[rgb(var(--muted))] uppercase block mb-2">{t("Current Streak")}</span>
-<div className="flex items-baseline gap-2">
-<Flame className="w-4 h-4 text-[rgb(var(--gold))] mb-1" />
-<span className="font-display text-4xl font-bold text-[rgb(var(--gold))]">{streak}</span>
-<span className="font-body text-xs text-[rgb(var(--muted))]">{t("days")}</span>
 </div>
-</div>
-<div className="h-px" style={{ background: 'rgb(var(--muted) / 0.15)' }} />
-<div>
-<span className="font-body text-[10px] tracking-[0.2em] text-[rgb(var(--muted))] uppercase block mb-2">{t("Total XP")}</span>
-<div className="font-display text-3xl font-bold text-[rgb(var(--gold))]">{totalXP}</div>
-</div>
-<div className="h-px" style={{ background: 'rgb(var(--muted) / 0.15)' }} />
-<div>
-<span className="font-body text-[10px] tracking-[0.2em] text-[rgb(var(--muted))] uppercase block mb-2">{t("Next Milestone")}</span>
-<div className="font-display text-3xl font-bold text-[rgb(var(--gold))]">{t("Level")} <span>{level + 1}</span></div>
-</div>
-</div>
-
-<div className="p-6 rounded-2xl" style={cardStyle}>
-<span className="font-body text-[10px] tracking-[0.2em] text-[rgb(var(--muted))] uppercase block mb-5">{t("Honors")}</span>
-<div className="space-y-4">
-{achievements.map((ach, idx) => {
-const AchIcon = ach.icon;
-return (
-<div key={idx} className="flex items-start gap-3">
-<AchIcon
-className="w-3.5 h-3.5 mt-0.5 flex-shrink-0"
-style={{ color: ach.unlocked ? 'rgb(var(--gold))' : 'rgb(var(--muted) / 0.4)' }}
-/>
-<div className="flex-1 min-w-0">
-<p className="font-body text-[13px]" style={{ color: ach.unlocked ? 'rgb(var(--gold))' : 'rgb(var(--muted) / 0.6)' }}>
-{ach.name}
-</p>
-<p className="font-body text-[11px] text-[rgb(var(--muted))] mt-0.5">{ach.desc}</p>
-</div>
-</div>
-);
-})}
-</div>
-</div>
-
-{isPremium ? (
-<button
-onClick={() => setActiveTab('marketplace')}
-className="font-body w-full text-[rgb(var(--gold))] font-medium py-3.5 rounded-2xl transition-all text-[13px] tracking-[0.05em]"
-style={cardStyle}
->
-{t("Enter the Marketplace")}
-</button>
-) : premiumStatus === 'pending' ? (
-<div
-className="w-full text-[rgb(var(--muted))] font-medium py-3.5 rounded-2xl text-[13px] tracking-[0.05em] text-center"
-style={cardStyle}
->
-{t("Payment Pending Review")}
-</div>
-) : (
-<button
-onClick={goPremium}
-className="font-body w-full flex items-center justify-center gap-2 font-medium py-3.5 rounded-2xl transition-all text-[13px] tracking-[0.05em]"
-style={{ background: 'rgb(var(--gold))', color: 'rgb(var(--bg))' }}
->
-<Crown className="w-4 h-4" />
-{premiumExpired ? t('Premium ended — Renew') : t('Go Premium')}
-</button>
-)}
-</div>
-</div>
-{/* Potentia Skin entry */}
-<button
-onClick={() => {
-setScanMode('skin');
-setActiveTab('scan');
-}}
-className="w-full mt-8 rounded-2xl p-5 flex items-center justify-between gap-4 text-left"
-style={{ border: '1px solid rgb(var(--gold) / 0.4)', background: 'linear-gradient(160deg, rgb(var(--gold) / 0.1), rgb(var(--surface) / 0.45))' }}
->
-<span>
-<span className="block text-[10px] tracking-[0.3em] uppercase" style={{ color: 'rgb(var(--gold))' }}>Potentia Skin</span>
-<span className="block font-display text-lg font-semibold text-[rgb(var(--gold))] mt-1">{L('Map your skin. See it in 10 years.', 'သင့်အသားအရေ မြေပုံ။ ၁၀ နှစ်နောက်ကို ကြည့်ပါ။')}</span>
-<span className="block text-[12px] text-[rgb(var(--muted-hover))] mt-1">{L('Dark spots, redness, oil, pores, skin age and your routine.', 'အမည်းစက်၊ အနီကွက်၊ အဆီ၊ ချွေးပေါက်၊ အသားအရေ အသက်နဲ့ routine။')}</span>
-</span>
-<span className="text-xl" style={{ color: 'rgb(var(--gold))' }}>→</span>
-</button>
 
 {/* Progress lives on Home now (its tab became Morph) */}
-<div className="mt-8">
+<div id="progress" className="mt-8 max-w-2xl mx-auto scroll-mt-6">
 <Progress totalXP={totalXP} level={level} streak={streak} tierLabel={tierLabel} />
 </div>
 </>

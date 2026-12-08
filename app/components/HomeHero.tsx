@@ -7,7 +7,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { supabase } from '../../lib/supabase';
 import { useLang } from '../../lib/i18n';
-import { Eye, EyeOff, ChevronRight, ScanFace, Sparkles, ListChecks, Share2, Flame, Camera, Upload, ArrowUpRight, ArrowDownRight, Minus } from 'lucide-react';
+import { Eye, EyeOff, ChevronRight, ScanFace, Sparkles, ListChecks, Share2, Utensils, Flame, Camera, Upload, ArrowUpRight, ArrowDownRight, Minus } from 'lucide-react';
 
 export type HomeBanner = {
 key: string;
@@ -42,6 +42,7 @@ onScan,
 onSkin,
 onPlan,
 onShare,
+onFood,
 onSeeAll,
 }: {
 userId: string | null;
@@ -56,6 +57,7 @@ onScan: () => void;
 onSkin: () => void;
 onPlan: () => void;
 onShare: () => void;
+onFood: () => void;
 onSeeAll: () => void;
 }) {
 const { lang } = useLang();
@@ -108,6 +110,7 @@ const dec = score != null ? (Math.round((score - Math.floor(score)) * 10) % 10).
 const actions: { key: string; icon: React.ElementType; label: string; onClick: () => void; main?: boolean }[] = [
 { key: 'scan', icon: ScanFace, label: L('Scan', 'Scan'), onClick: onScan, main: true },
 { key: 'skin', icon: Sparkles, label: L('Skin', 'အသားအရေ'), onClick: onSkin },
+{ key: 'food', icon: Utensils, label: L('Food', 'အစား'), onClick: onFood },
 { key: 'plan', icon: ListChecks, label: L('Plan', 'အစီအစဉ်'), onClick: onPlan },
 { key: 'share', icon: Share2, label: L('Share', 'Share'), onClick: onShare },
 ];
@@ -174,18 +177,18 @@ style={{ background: 'linear-gradient(90deg, rgb(var(--gold) / 0.22), rgb(var(--
 <span>{xp} XP</span>
 </span>
 </button>
-<div className="rounded-b-2xl rounded-t-none px-2 py-4 grid grid-cols-4" style={{ ...glass, borderTop: 'none' }}>
+<div className="rounded-b-2xl rounded-t-none px-1 py-4 grid grid-cols-5" style={{ ...glass, borderTop: 'none' }}>
 {actions.map(({ key, icon: Icon, label, onClick, main }) => (
 <button key={key} onClick={onClick} className="flex flex-col items-center gap-2">
 <span
-className="w-[58px] h-[58px] rounded-full flex items-center justify-center transition-transform active:scale-95"
+className="w-[52px] h-[52px] rounded-full flex items-center justify-center transition-transform active:scale-95"
 style={
 main
 ? { background: 'rgb(var(--gold))', boxShadow: '0 6px 22px rgb(var(--gold) / 0.45)' }
 : { background: 'rgb(var(--muted) / 0.14)', border: '1px solid rgb(var(--muted) / 0.12)' }
 }
 >
-<Icon className="w-[22px] h-[22px]" style={{ color: main ? 'rgb(var(--bg))' : 'rgb(var(--muted-hover))' }} />
+<Icon className="w-[21px] h-[21px]" style={{ color: main ? 'rgb(var(--bg))' : 'rgb(var(--muted-hover))' }} />
 </span>
 <span className="text-[12px] text-[rgb(var(--muted-hover))]">{label}</span>
 </button>
@@ -287,4 +290,5 @@ return (
 </div>
 );
 }
+
 

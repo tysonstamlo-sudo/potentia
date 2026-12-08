@@ -191,11 +191,14 @@ userId,
 isPremium,
 onGoPremium,
 onClose,
+start = 'day',
 }: {
 userId: string;
 isPremium: boolean;
 onGoPremium: () => void;
 onClose: () => void;
+/** open straight on this screen (once the goal is set up) */
+start?: 'day' | 'photo' | 'search';
 }) {
 const { t, lang } = useLang();
 const [mode, setMode] = useState<'day' | 'setup' | 'search' | 'custom' | 'photo'>('day');
@@ -240,8 +243,10 @@ useEffect(() => {
 (async () => {
 const { data } = await supabase.from('profiles').select('nutrition, gender').eq('id', userId).single();
 const p = data as { nutrition?: NutritionSettings | null; gender?: string | null } | null;
-if (p?.nutrition) setSettings(p.nutrition);
-else {
+if (p?.nutrition) {
+setSettings(p.nutrition);
+if (start !== 'day') setMode(start);
+} else {
 setSettings(null);
 setMode('setup');
 }
@@ -645,4 +650,5 @@ strokeDashoffset={2 * Math.PI * 42 * (1 - Math.min(1, eaten.kcal / targets.kcal)
 </Sheet>
 );
 }
+
 

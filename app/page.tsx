@@ -4,7 +4,7 @@ import React, { useState, useEffect, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
 import { supabase } from '../lib/supabase';
 import { ThemeStyles, MarbleBackground, MarbleImage } from '../lib/theme';
-import { Target, Star, CheckCircle2, ArrowRight, Droplets, Dumbbell, Sparkles, Crown, Share2, Gift, XCircle, X, Clock } from 'lucide-react';
+import { Target, Star, CheckCircle2, ArrowRight, Droplets, Dumbbell, Sparkles, Crown, Share2, Gift, XCircle, X, Clock, Utensils, Camera, Search } from 'lucide-react';
 import FaceScan from './components/FaceScan';
 import MorphStudio from './components/MorphStudio';
 import SaveAccount from './components/SaveAccount';
@@ -107,7 +107,7 @@ const [celebrate, setCelebrate] = useState<string | null>(null); // plan id: sho
 const [rejected, setRejected] = useState<{ id: string; reason: string } | null>(null);
 const [showPremiumModal, setShowPremiumModal] = useState(false);
 const [skinModal, setSkinModal] = useState(false); // Potentia Skin packages
-const [scanMode, setScanMode] = useState<'face' | 'skin'>('face');
+const [scanMode, setScanMode] = useState<'face' | 'skin' | 'food'>('face');
 const [showPlan, setShowPlan] = useState(false);
 const [showOnboarding, setShowOnboarding] = useState(false);
 const [tierLabel, setTierLabel] = useState<string | null>(null);
@@ -115,6 +115,7 @@ const [subTier, setSubTier] = useState<string | null>(null);
 const [offerEnds, setOfferEnds] = useState<number | null>(null); // trial-ending deal deadline (ms)
 const [showSurvey, setShowSurvey] = useState(false);
 const [showNutrition, setShowNutrition] = useState(false);
+const [nutritionStart, setNutritionStart] = useState<'day' | 'photo' | 'search'>('day');
 const [nutritionKey, setNutritionKey] = useState(0);
 const [referralRewards, setReferralRewards] = useState(0);
 const [steadyScore, setSteadyScore] = useState<number | null>(null);
@@ -139,7 +140,8 @@ const want = new URLSearchParams(window.location.search).get('tab');
 const ok: TabKey[] = ['dashboard', 'scan', 'morph', 'rankings', 'friends', 'marketplace'];
 if (want && (ok as string[]).includes(want)) setActiveTab(want as TabKey);
 else if (want === 'progress') setActiveTab('dashboard'); // Progress lives on Home now
-if (new URLSearchParams(window.location.search).get('mode') === 'skin') setScanMode('skin');
+const m = new URLSearchParams(window.location.search).get('mode');
+if (m === 'skin' || m === 'food') setScanMode(m);
 } catch {
 /* ignore */
 }
@@ -729,6 +731,10 @@ setActiveTab('scan');
 onSkin={openSkin}
 onPlan={() => setShowPlan(true)}
 onShare={() => setShowGlow(true)}
+onFood={() => {
+setScanMode('food');
+setActiveTab('scan');
+}}
 onSeeAll={() => document.getElementById('progress')?.scrollIntoView({ behavior: 'smooth' })}
 />
 </div>
@@ -768,11 +774,12 @@ background: activeTab === tab ? 'rgb(var(--gold))' : 'transparent',
 {activeTab === 'scan' ? (
 <div className="space-y-5">
 {/* Face scan or Potentia Skin */}
-<div className="grid grid-cols-2 gap-1 p-1 rounded-xl max-w-xl mx-auto" style={cardStyle}>
+<div className="grid grid-cols-3 gap-1 p-1 rounded-xl max-w-xl mx-auto" style={cardStyle}>
 {(
 [
 ['face', L('Face', 'မျက်နှာ')],
 ['skin', L('Skin ✨', 'အသားအရေ ✨')],
+['food', L('Food 🍽️', 'အစား 🍽️')],
 ] as const
 ).map(([k, label]) => (
 <button
@@ -788,7 +795,53 @@ color: scanMode === k ? 'rgb(var(--bg))' : 'rgb(var(--muted-hover))',
 </button>
 ))}
 </div>
-{scanMode === 'skin' ? (
+{scanMode === 'food' ? (
+isGuest || !userId ? (
+<div className="rounded-2xl p-6 text-center space-y-3 max-w-xl mx-auto" style={cardStyle}>
+<Utensils className="w-7 h-7 mx-auto text-[rgb(var(--gold))]" />
+<p className="font-display text-lg font-semibold text-[rgb(var(--gold))]">{L('Track your calories', 'ကယ်လိုရီ မှတ်ပါ')}</p>
+<p className="text-[13px] text-[rgb(var(--muted-hover))]">{L('Save your account to log meals and see calories, protein, carbs and fat every day.', 'အစားအစာ မှတ်ပြီး နေ့စဉ် ကယ်လိုရီ၊ ပရိုတိန်း ကြည့်ဖို့ အကောင့် သိမ်းပါ။')}</p>
+<button onClick={() => setSaveAccount({ step: 'form' })} className="font-semibold py-3 px-6 rounded-xl text-sm" style={{ background: 'rgb(var(--gold))', color: 'rgb(var(--bg))' }}>
+{L('Save my account', 'အကောင့် သိမ်းမယ်')}
+</button>
+</div>
+) : (
+<div className="space-y-3 max-w-xl mx-auto">
+<NutritionCard
+userId={userId}
+onOpen={() => {
+setNutritionStart('day');
+setShowNutrition(true);
+}}
+refreshKey={nutritionKey}
+/>
+<div className="grid grid-cols-2 gap-3">
+<button
+onClick={() => {
+setNutritionStart('photo');
+setShowNutrition(true);
+}}
+className="rounded-2xl py-5 flex flex-col items-center gap-2 text-[13px] font-semibold"
+style={{ background: 'rgb(var(--gold))', color: 'rgb(var(--bg))', boxShadow: '0 6px 22px rgb(var(--gold) / 0.3)' }}
+>
+<Camera className="w-6 h-6" />
+{L('Snap a meal', 'အစားအစာ ဓာတ်ပုံရိုက်')}
+</button>
+<button
+onClick={() => {
+setNutritionStart('search');
+setShowNutrition(true);
+}}
+className="rounded-2xl py-5 flex flex-col items-center gap-2 text-[13px] font-semibold text-[rgb(var(--gold))]"
+style={cardStyle}
+>
+<Search className="w-6 h-6" />
+{L('Add from food list', 'စာရင်းထဲက ထည့်')}
+</button>
+</div>
+</div>
+)
+) : scanMode === 'skin' ? (
 <SkinStudio
 isGuest={isGuest}
 onGoSkin={() =>
@@ -827,7 +880,16 @@ isGuest
 </div>
 )}
 
-{userId && <NutritionCard userId={userId} onOpen={() => setShowNutrition(true)} refreshKey={nutritionKey} />}
+{userId && (
+<NutritionCard
+userId={userId}
+onOpen={() => {
+setNutritionStart('day');
+setShowNutrition(true);
+}}
+refreshKey={nutritionKey}
+/>
+)}
 
 {userId && <NotificationToggle userId={userId} />}
 
@@ -1042,6 +1104,7 @@ offer={!!offerEnds && offerEnds > Date.now()}
 <NutritionTracker
 userId={userId}
 isPremium={isPremium}
+start={nutritionStart}
 onGoPremium={() => {
 setShowNutrition(false);
 goPremium();
@@ -1104,5 +1167,6 @@ onLogout={handleLogout}
 </div>
 );
 }
+
 
 

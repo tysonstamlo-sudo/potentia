@@ -87,30 +87,21 @@ localStorage.setItem(ACCENT_KEY, a);
 return { accent, setAccent };
 }
 
-// Editorial scope (Potentia Skin): cream paper, ink buttons, serif headings. Uses the Minimal shade of the
-// chosen app colour, so every colour works and stays readable on cream.
-const editorialCss =
-`
+// Editorial scope (Potentia Skin, Morph): serif headings and "ink" buttons, but it follows the look you picked.
+// Minimal: ink on paper. Dark: light ink on the same dark background as the rest of the app, so it matches.
+const editorialCss = `
 .editorial {
-color-scheme: light;
---bg: 246 243 238;
---surface: 255 255 255;
---gold: 8 112 148;
---gold-hover: 6 86 114;
---muted: 128 120 112;
---muted-hover: 62 56 50;
---err: 190 48 60;
---ink: 26 24 22;
---glow: 8 112 148;
+--ink: 242 240 236;
 background: rgb(var(--bg));
 color: rgb(var(--muted-hover));
 }
+:root[data-theme="light"] .editorial {
+color-scheme: light;
+--ink: 26 24 22;
+}
 .editorial .serif { font-family: 'Cormorant Garamond', 'Times New Roman', Georgia, serif; font-weight: 700; letter-spacing: -0.01em; }
 .editorial .eyebrow { font-size: 10px; letter-spacing: 0.24em; text-transform: uppercase; color: rgb(var(--muted)); font-weight: 700; }
-` +
-(Object.keys(ACCENTS) as Accent[])
-.map(a => `:root[data-accent="${a}"] .editorial { --gold: ${ACCENTS[a].v[2]}; --gold-hover: ${ACCENTS[a].v[3]}; --glow: ${ACCENTS[a].v[2]}; }`)
-.join('\n');
+`;
 
 const accentCss =
 (Object.keys(ACCENTS) as Accent[])
@@ -264,4 +255,5 @@ background:
 export function MarbleImage() {
 return null;
 }
+
 

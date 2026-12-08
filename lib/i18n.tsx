@@ -31,7 +31,7 @@ if (lang === 'my' && !document.getElementById('font-myanmar')) {
 const link = document.createElement('link');
 link.id = 'font-myanmar';
 link.rel = 'stylesheet';
-link.href = 'https://fonts.googleapis.com/css2?family=Noto+Sans+Myanmar:wght@400;500;600;700&display=swap';
+link.href = 'https://fonts.googleapis.com/css2?family=Noto+Sans+Myanmar:wght@400;500;600;700;800&display=swap';
 document.head.appendChild(link);
 }
 }
@@ -60,8 +60,19 @@ current = readStored();
 applyToDocument(current);
 }
 
+/* Renamed labels: the old English text stays the key (so every screen using it changes at once),
+but what people read is the new wording, in both languages. */
+const RENAMED: Record<string, { en: string; my: string }> = {
+'Go Premium': { en: 'Upgrade', my: 'အဆင့်မြှင့်မည်' },
+'This phone already used its free trial. Go Premium to keep everything unlocked.': {
+en: 'This phone already used its free trial. Upgrade to keep everything unlocked.',
+my: MY['This phone already used its free trial. Go Premium to keep everything unlocked.'] ?? 'ဒီဖုန်းက အခမဲ့ စမ်းသုံးမှု သုံးပြီးသားပါ။',
+},
+};
+
 export function translate(lang: Lang, text: string, vars?: Record<string, string | number>) {
-let out = lang === 'my' ? MY[text] ?? text : text;
+const r = RENAMED[text];
+let out = r ? r[lang] : lang === 'my' ? MY[text] ?? text : text;
 if (vars) {
 for (const [k, v] of Object.entries(vars)) out = out.split(`{${k}}`).join(String(v));
 }
@@ -113,9 +124,11 @@ export function LanguageStyles() {
 return (
 <style>{`
 html.lang-my body,
-html.lang-my .font-body,
+html.lang-my .font-body {
+font-family: var(--font-jakarta), 'Noto Sans Myanmar', sans-serif !important;
+}
 html.lang-my .font-display {
-font-family: 'Noto Sans Myanmar', 'Inter', sans-serif !important;
+font-family: var(--font-sora), 'Noto Sans Myanmar', sans-serif !important;
 }
 html.lang-my p, html.lang-my li, html.lang-my h1, html.lang-my h2, html.lang-my h3 {
 line-height: 1.75;
@@ -124,4 +137,5 @@ html.lang-my .uppercase { letter-spacing: 0.02em !important; }
 `}</style>
 );
 }
+
 

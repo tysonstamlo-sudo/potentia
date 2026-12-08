@@ -14,8 +14,8 @@ const FAQ: QA[] = [
 {
 q: ['How do I pay for Premium?', 'Premium ကို ဘယ်လို ပေးချေရမလဲ?'],
 a: [
-'Tap Go Premium, pick a plan and your bank (Myanmar or Thai), scan the QR with your banking app, pay, then upload the screenshot of your payment and tap "I’ve Sent Payment".',
-'Go Premium ကိုနှိပ်ပြီး plan နဲ့ ဘဏ် (မြန်မာ သို့ ထိုင်း) ကို ရွေးပါ။ ဘဏ် app နဲ့ QR ကို scan ဖတ်ပြီး ငွေလွှဲပါ။ ပြီးရင် ငွေလွှဲ screenshot ကို တင်ပြီး "I’ve Sent Payment" ကို နှိပ်ပါ။',
+'Tap Upgrade, pick a plan and your bank (Myanmar or Thai), scan the QR with your banking app, pay, then upload the screenshot of your payment and tap "I’ve Sent Payment".',
+'အဆင့်မြှင့်မည် (Upgrade) ကိုနှိပ်ပြီး plan နဲ့ ဘဏ် (မြန်မာ သို့ ထိုင်း) ကို ရွေးပါ။ ဘဏ် app နဲ့ QR ကို scan ဖတ်ပြီး ငွေလွှဲပါ။ ပြီးရင် ငွေလွှဲ screenshot ကို တင်ပြီး "I’ve Sent Payment" ကို နှိပ်ပါ။',
 ],
 },
 {
@@ -146,4 +146,5 @@ return (
 </Sheet>
 );
 }
+
 

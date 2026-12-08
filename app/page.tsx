@@ -561,7 +561,7 @@ homeBanners.push({
 key: 'premium',
 icon: Crown,
 strong: true,
-title: premiumExpired ? t('Premium ended — Renew') : t('Go Premium'),
+title: premiumExpired ? t('Premium ended — Renew') : L('Upgrade to Premium', 'Premium သို့ အဆင့်မြှင့်ပါ'),
 sub: L('Your full report, complete plan and progress.', 'အပြည့်အစုံ report၊ အစီအစဉ်နဲ့ တိုးတက်မှု။'),
 onClick: goPremium,
 });
@@ -595,9 +595,6 @@ return (
 <MarbleBackground />
 <MarbleImage />
 <style>{`
-@import url('https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Inter:wght@400;500;600;700&display=swap');
-.font-display { font-family: 'Space Grotesk', system-ui, sans-serif; }
-.font-body { font-family: 'Inter', sans-serif; }
 * { -webkit-text-size-adjust: 100%; }
 .seal-ring { filter: drop-shadow(0 0 14px rgb(var(--glow) / 0.25)); }
 @keyframes wordReveal {
@@ -616,7 +613,7 @@ to { opacity: 1; transform: translateY(0); filter: blur(0); }
 <div
 aria-hidden
 className="pointer-events-none absolute inset-x-0 top-0 h-[520px] z-0"
-style={{ background: 'radial-gradient(120% 75% at 50% -10%, rgb(var(--gold) / 0.30), rgb(var(--gold) / 0.08) 45%, transparent 75%)' }}
+style={{ background: 'radial-gradient(120% 75% at 50% -10%, rgb(var(--glow) / calc(var(--glow-a) * 3.3)), rgb(var(--glow) / calc(var(--glow-a) * 0.9)) 45%, transparent 75%)' }}
 />
 <div className="relative z-10 app-enter">
 <div
@@ -638,24 +635,40 @@ style={{ paddingTop: 'max(calc(env(safe-area-inset-top) + 12px), 52px)' }}
 <LanguageToggle />
 </div>
 </div>
-{isPremium ? (
-<div className="flex justify-center mt-3 mb-5">
-<div
-className="flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[10px] tracking-[0.15em] text-[rgb(var(--gold))] uppercase"
+{/* Under the logo: your plan chip, plus an Upgrade button for everyone below Platinum.
+Platinum / lifetime: just the chip (tap it to renew). Hidden while a payment is being checked, so nobody pays twice. */}
+{(() => {
+const days = premiumUntil ? Math.ceil((new Date(premiumUntil).getTime() - Date.now()) / 86400000) : null;
+const lifetime = days !== null && days > 3650; // team / admin accounts run for decades
+const topPlan = isPremium && (subTier === '1year' || lifetime);
+const showUpgrade = !topPlan && premiumStatus !== 'pending';
+if (!isPremium && !showUpgrade) return <div className="h-6" />;
+return (
+<div className="flex justify-center items-center gap-2 mt-3 mb-5">
+{isPremium && (
+<button
+onClick={goPremium}
+className="flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[10px] font-bold tracking-[0.15em] text-[rgb(var(--gold))] uppercase"
 style={{ background: 'rgb(var(--gold) / 0.12)', border: '1px solid rgb(var(--gold) / 0.3)' }}
 >
 <Crown className="w-3 h-3" />
-{onTrial ? t('Free trial') : t("Premium")}
-{premiumUntil && (() => {
-const d = Math.ceil((new Date(premiumUntil).getTime() - Date.now()) / 86400000);
-// team / admin accounts run for decades: say "Lifetime" instead of "36496d left"
-return <span className="opacity-70 normal-case tracking-normal">· {d > 3650 ? L('Lifetime', 'တစ်သက်တာ') : t('{n}d left', { n: d })}</span>;
-})()}
-</div>
-</div>
-) : (
-<div className="h-6" />
+{onTrial ? t('Free trial') : t('Premium')}
+{days !== null && <span className="opacity-70 normal-case tracking-normal font-semibold">· {lifetime ? L('Lifetime', 'တစ်သက်တာ') : t('{n}d left', { n: Math.max(0, days) })}</span>}
+</button>
 )}
+{showUpgrade && (
+<button
+onClick={goPremium}
+className="flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-[11px] font-bold tracking-wide"
+style={{ background: 'rgb(var(--gold))', color: 'rgb(var(--bg))', boxShadow: '0 4px 14px rgb(var(--glow) / 0.25)' }}
+>
+<Crown className="w-3 h-3" />
+{t('Go Premium')}
+</button>
+)}
+</div>
+);
+})()}
 
 {/* Paid and waiting: live status (updates by itself) */}
 {premiumStatus === 'pending' && userId && <PaymentWaiting userId={userId} onApproved={onPaymentApproved} onRejected={onPaymentRejected} />}
@@ -1091,4 +1104,5 @@ onLogout={handleLogout}
 </div>
 );
 }
+
 

@@ -1,5 +1,5 @@
 import type { Metadata, Viewport } from "next";
-import { Geist, Geist_Mono } from "next/font/google";
+import { Geist, Geist_Mono, Sora, Plus_Jakarta_Sans } from "next/font/google";
 import "./globals.css";
 
 const geistSans = Geist({
@@ -10,6 +10,20 @@ subsets: ["latin"],
 const geistMono = Geist_Mono({
 variable: "--font-geist-mono",
 subsets: ["latin"],
+});
+
+// App fonts: Sora for headings, scores and the logo (bold, geometric), Plus Jakarta Sans for everything else.
+// Burmese text falls back to Noto Sans Myanmar (loaded in lib/i18n.tsx). The weights are set in globals.css.
+const sora = Sora({
+variable: "--font-sora",
+subsets: ["latin"],
+weight: ["500", "600", "700", "800"],
+});
+
+const jakarta = Plus_Jakarta_Sans({
+variable: "--font-jakarta",
+subsets: ["latin"],
+weight: ["400", "500", "600", "700", "800"],
 });
 
 export const metadata: Metadata = {
@@ -50,7 +64,7 @@ children: React.ReactNode;
 return (
 <html
 lang="en"
-className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
+className={`${geistSans.variable} ${geistMono.variable} ${sora.variable} ${jakarta.variable} h-full antialiased`}
 >
 <body className="min-h-full flex flex-col overscroll-none select-none">
 {children}
@@ -58,3 +72,4 @@ className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
 </html>
 );
 }
+

@@ -247,7 +247,7 @@ onGoPremium();
 className="inline-flex items-center gap-2 font-medium py-3 px-6 rounded-xl text-[13px] tracking-wide"
 style={{ background: 'rgb(var(--gold))', color: 'rgb(var(--bg))' }}
 >
-<Crown className="w-4 h-4" /> Go Premium
+<Crown className="w-4 h-4" /> Upgrade
 </button>
 </div>
 )}
@@ -255,4 +255,5 @@ style={{ background: 'rgb(var(--gold))', color: 'rgb(var(--bg))' }}
 </div>
 );
 }
+
 

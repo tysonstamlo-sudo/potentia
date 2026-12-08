@@ -8,7 +8,7 @@ export const SUPPORT_TELEGRAM = '';
 export const SUPPORT_VIBER = '';
 
 /** Support email (after you set up your domain, e.g. 'support@potentia.app') */
-export const SUPPORT_EMAIL = '';
+export const SUPPORT_EMAIL = 'potentiaofficial073@gmail.com';
 
 /** When you check payments. Shown on the payment screen and in Help. */
 export const PAYMENT_HOURS = { en: '9am – 11pm', my: 'နံနက် ၉ နာရီ – ည ၁၁ နာရီ' };

@@ -6,7 +6,7 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { useLang } from '../../lib/i18n';
 import { track } from '../../lib/track';
-import { toAiImage, callAi, aiErrorText } from '../../lib/aiClient';
+import { toAiImage, callAi, aiErrorText, matchPhotoGrain } from '../../lib/aiClient';
 import { saveMorph } from '../../lib/morphStore';
 import { Sparkles, Lock, Loader2, Download, Share2, RefreshCw, Crown } from 'lucide-react';
 
@@ -15,24 +15,23 @@ const CONSENT_KEY = 'ptn_morph_ok';
 const CHANGES: Record<'male' | 'female', { k: string; en: [string, string]; my: [string, string] }[]> = {
 male: [
 { k: 'face', en: ['Face', 'Leaner, less puffy'], my: ['မျက်နှာ', 'ပိုသွယ်၊ ဖောင်းမှု လျော့'] },
-{ k: 'jaw', en: ['Jawline', 'Sharp and defined, ear to chin'], my: ['မေးရိုး', 'နားကနေ မေးစေ့ထိ ထင်ရှား'] },
-{ k: 'cheek', en: ['Cheekbones', 'Visible, with a slight hollow'], my: ['ပါးရိုး', 'ထင်ရှား၊ အောက်က နည်းနည်းချိုင့်'] },
-{ k: 'eyes', en: ['Eyes', 'Hunter eyes, less lid showing'], my: ['မျက်လုံး', 'Hunter eyes၊ မျက်ခွံ နည်းနည်းပဲ မြင်ရ'] },
-{ k: 'brows', en: ['Brows', 'Thicker, straighter, lower'], my: ['မျက်ခုံး', 'ပိုထူ၊ ပိုဖြောင့်၊ ပိုနိမ့်'] },
+{ k: 'jaw', en: ['Jawline', 'Cleaner and more visible'], my: ['မေးရိုး', 'ပိုသပ်ရပ်ပြီး ပိုထင်ရှား'] },
+{ k: 'cheek', en: ['Cheekbones', 'More visible, less fat'], my: ['ပါးရိုး', 'အဆီလျော့ပြီး ပိုထင်ရှား'] },
+{ k: 'eyes', en: ['Eyes', 'Rested, no puffiness'], my: ['မျက်လုံး', 'လန်းဆန်း၊ မဖောင်း'] },
+{ k: 'brows', en: ['Brows', 'Groomed, a little fuller'], my: ['မျက်ခုံး', 'သပ်ရပ်၊ နည်းနည်း ပိုထူ'] },
 { k: 'skin', en: ['Skin', 'Clear and even, real texture'], my: ['အသားအရေ', 'ကြည်လင်ညီညာ၊ သဘာဝ'] },
 ],
 female: [
 { k: 'face', en: ['Face', 'Leaner and more sculpted'], my: ['မျက်နှာ', 'ပိုသွယ်ပြီး ပုံကျ'] },
 { k: 'cheek', en: ['Cheekbones', 'Higher, soft contour'], my: ['ပါးရိုး', 'ပိုမြင့်၊ သဘာဝ contour'] },
 { k: 'jaw', en: ['Jaw & chin', 'Refined, still soft'], my: ['မေးရိုးနဲ့ မေးစေ့', 'သပ်ရပ်ပြီး နူးညံ့'] },
-{ k: 'eyes', en: ['Eyes', 'Lifted almond, bright'], my: ['မျက်လုံး', 'ဗာဒံပုံ၊ အပေါ်နည်းနည်းကော့'] },
+{ k: 'eyes', en: ['Eyes', 'Rested and bright'], my: ['မျက်လုံး', 'လန်းဆန်း တောက်ပ'] },
 { k: 'brows', en: ['Brows', 'Fuller, soft natural arch'], my: ['မျက်ခုံး', 'ပိုထူ၊ သဘာဝ ကွေး'] },
-{ k: 'lips', en: ['Lips', 'Slightly fuller, defined'], my: ['နှုတ်ခမ်း', 'နည်းနည်း ပိုပြည့်'] },
-{ k: 'skin', en: ['Skin', 'Clear, glowing, real texture'], my: ['အသားအရေ', 'ကြည်လင် တောက်ပ'] },
+{ k: 'skin', en: ['Skin', 'Calmer, real texture'], my: ['အသားအရေ', 'ငြိမ်ပြီး သဘာဝ'] },
 ],
 };
 
-const STEPS = ['Reading your face...', 'Clearing skin...', 'Leaning out the jawline...', 'Shaping eyes and brows...', 'Final touches...'];
+const STEPS = ['Reading your face...', 'Calming skin...', 'Leaning out the jawline...', 'Grooming brows...', 'Matching your camera...'];
 
 function Compare({ before, after }: { before: string; after: string }) {
 const { t } = useLang();
@@ -149,17 +148,26 @@ if (!ok) return setState('consent');
 setState('loading');
 setError('');
 try {
-const img = await toAiImage(photo, 1024, 0.9);
+// more pixels in = real skin texture out (1536 px keeps the upload small enough)
+const img = await toAiImage(photo, 1536, 0.92);
 setBefore(img);
 track('morph_try');
-const r = await callAi<{ image: string; left: number }>('/api/ai/morph', { image: img, gender });
+const ratio = await new Promise<number>(res => {
+const i = new Image();
+i.onload = () => res(i.naturalWidth / (i.naturalHeight || 1));
+i.onerror = () => res(1);
+i.src = img;
+});
+const r = await callAi<{ image: string; left: number }>('/api/ai/morph', { image: img, gender, ratio });
 if (!r.ok) {
 setError(r.code === 'limit' ? t("You've used today's {n} morphs. Try again tomorrow.", { n: r.perDay ?? 5 }) : t(aiErrorText(r.code)));
 setState('error');
 return;
 }
-setResult(r.data.image);
-void saveMorph(r.data.image); // shown on the Premium screen (stays on this phone)
+// put back the phone-camera grain the AI smooths away, so it reads as a real photo
+const real = await matchPhotoGrain(img, r.data.image);
+setResult(real);
+void saveMorph(real); // shown on the Premium screen (stays on this phone)
 setLeft(r.data.left);
 setState('done');
 } catch {
@@ -362,4 +370,5 @@ style={primaryBtn}
 </div>
 );
 }
+
 

@@ -1043,6 +1043,9 @@ Pause: 'ခဏရပ်မည်',
 'Again': 'ထပ်လုပ်မည်',
 'Reading your face...': 'မျက်နှာကို ဖတ်နေသည်...',
 'Clearing skin...': 'အသားအရေ ကြည်အောင် လုပ်နေသည်...',
+'Calming skin...': 'အသားအရေ ငြိမ်အောင် လုပ်နေသည်...',
+'Grooming brows...': 'မျက်ခုံး သပ်ရပ်အောင် လုပ်နေသည်...',
+'Matching your camera...': 'သင့်ကင်မရာနဲ့ တူအောင် ညှိနေသည်...',
 'Leaning out the jawline...': 'မေးရိုး ထင်ရှားအောင် လုပ်နေသည်...',
 'Styling hair and brows...': 'ဆံပင်နဲ့ မျက်ခုံး ပြင်နေသည်...',
 'Final touches...': 'နောက်ဆုံး ပြင်ဆင်နေသည်...',
@@ -1126,4 +1129,5 @@ Pause: 'ခဏရပ်မည်',
 'See my {price} offer': '{price} အထူးဈေး ကြည့်မည်',
 'Normally {price}. Keep your full report, plan and progress.': 'ပုံမှန် {price}။ အစီရင်ခံစာ၊ အစီအစဉ်နဲ့ တိုးတက်မှုကို ဆက်ထားပါ။',
 };
+
 

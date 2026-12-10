@@ -7,7 +7,6 @@
 // Selfies use the app's own mirrored camera (like the face scan), so the photo never flips.
 
 import React, { useEffect, useRef, useState } from 'react';
-import { createPortal } from 'react-dom';
 import { supabase } from '../../lib/supabase';
 import { useLang } from '../../lib/i18n';
 import { analyzeFace, FaceAnalysisError } from '../../lib/faceAnalysis';
@@ -18,9 +17,12 @@ import { track } from '../../lib/track';
 import ScanPicks from './ScanPicks';
 import { SkinPrefs, ShopRoutine, PigmentTracker, GlowChallenge, type SkinAccess } from './SkinExtras';
 import { addSkinPhoto, listSkinPhotos } from '../../lib/skinPhotos';
+import GuidedCamera from './GuidedCamera';
+import FaceMeshView from './FaceMeshView';
+import { checkStill, conditionsOf, topIssue, ISSUE_TEXT, type Issue } from '../../lib/photoQuality';
 import { MOM_AVOID } from '../../lib/recommend';
 import type { SkinReport } from '../api/ai/skin/route';
-import { Camera, ImagePlus, Loader2, Lock, Sparkles, Sun, Moon, Clock, TrendingDown, TrendingUp, RefreshCw, X } from 'lucide-react';
+import { Camera, ImagePlus, Loader2, Lock, Sparkles, Sun, Moon, Clock, TrendingDown, TrendingUp, RefreshCw } from 'lucide-react';
 
 // follows the app colour the user picks in Settings
 const ACC = 'rgb(var(--gold))';
@@ -97,119 +99,13 @@ const [agingBusy, setAgingBusy] = useState(false);
 const [agingErr, setAgingErr] = useState('');
 const selfieRef = useRef<HTMLInputElement | null>(null);
 const galleryRef = useRef<HTMLInputElement | null>(null);
-const videoRef = useRef<HTMLVideoElement | null>(null);
-const streamRef = useRef<MediaStream | null>(null);
-const [camOn, setCamOn] = useState(false);
+const [camOn, setCamOn] = useState(false); // full-screen coached camera (GuidedCamera)
 const [tick, setTick] = useState(0); // bumps after each scan so the tracker and challenge reload
 const [savedAt, setSavedAt] = useState<string | null>(null); // the report shown is from an earlier scan
+const [cropLms, setCropLms] = useState<{ x: number; y: number }[] | null>(null); // face web while reading
 
-const stopCam = () => {
-streamRef.current?.getTracks().forEach(t => t.stop());
-streamRef.current = null;
-setCamOn(false);
-};
-useEffect(() => () => streamRef.current?.getTracks().forEach(t => t.stop()), []);
-
-// the app's own front camera, shown mirrored like a mirror; the photo is saved the same way
-const openCam = async () => {
-try {
-const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: { ideal: 1440 }, height: { ideal: 1440 } }, audio: false });
-streamRef.current = stream;
-setCamOn(true);
-setTimeout(() => {
-if (videoRef.current) videoRef.current.srcObject = stream;
-}, 50);
-} catch {
-selfieRef.current?.click(); // no camera permission: fall back to the phone camera
-}
-};
-
-// live light check: skin can't be read in the dark (noise looks like spots and pores)
-const [light, setLight] = useState<'ok' | 'dim' | 'dark' | 'bright'>('ok');
-const [snapping, setSnapping] = useState(false);
-useEffect(() => {
-if (!camOn) return;
-const c = document.createElement('canvas');
-c.width = 48;
-c.height = 48;
-const x = c.getContext('2d', { willReadFrequently: true });
-const t = setInterval(() => {
-const v = videoRef.current;
-if (!v || !v.videoWidth || !x) return;
-const s = Math.min(v.videoWidth, v.videoHeight) * 0.4;
-x.drawImage(v, (v.videoWidth - s) / 2, (v.videoHeight - s) / 2, s, s, 0, 0, 48, 48);
-const d = x.getImageData(0, 0, 48, 48).data;
-let sum = 0;
-for (let i = 0; i < d.length; i += 4) sum += 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2];
-const m = sum / (d.length / 4);
-setLight(m < 55 ? 'dark' : m < 85 ? 'dim' : m > 225 ? 'bright' : 'ok');
-}, 400);
-return () => clearInterval(t);
-}, [camOn]);
-
-// what is on screen: the preview fills the screen (object-cover), so only the middle of the camera picture shows
-const visibleRect = (v: HTMLVideoElement) => {
-const r = v.getBoundingClientRect();
-const sc = Math.max(r.width / v.videoWidth, r.height / v.videoHeight);
-const sw = r.width / sc, sh = r.height / sc;
-return { sx: (v.videoWidth - sw) / 2, sy: (v.videoHeight - sh) / 2, sw, sh };
-};
-
-// one mirrored frame of exactly what you see
-const grab = (v: HTMLVideoElement) => {
-const { sx, sy, sw, sh } = visibleRect(v);
-const c = document.createElement('canvas');
-c.width = Math.round(sw);
-c.height = Math.round(sh);
-const x = c.getContext('2d', { willReadFrequently: true })!;
-x.translate(c.width, 0);
-x.scale(-1, 1);
-x.drawImage(v, sx, sy, sw, sh, 0, 0, c.width, c.height);
-return c;
-};
-
-// sharpness of the middle of a frame (higher = less blur)
-const sharpness = (c: HTMLCanvasElement) => {
-const w = 160, h = Math.round((160 * c.height) / c.width);
-const t = document.createElement('canvas');
-t.width = w;
-t.height = h;
-const x = t.getContext('2d', { willReadFrequently: true })!;
-x.drawImage(c, 0, 0, w, h);
-const d = x.getImageData(0, 0, w, h).data;
-const g = (i: number) => 0.299 * d[i * 4] + 0.587 * d[i * 4 + 1] + 0.114 * d[i * 4 + 2];
-let s = 0, n = 0;
-for (let y = Math.round(h * 0.25); y < h * 0.75; y++)
-for (let xx = Math.round(w * 0.25); xx < w * 0.75; xx++) {
-const i = y * w + xx;
-const l = 4 * g(i) - g(i - 1) - g(i + 1) - g(i - w) - g(i + w);
-s += l * l;
-n++;
-}
-return n ? s / n : 0;
-};
-
-// take 4 quick frames and keep the sharpest one (a shaky hand blurs pores and spots)
-const snap = async () => {
-const v = videoRef.current;
-if (!v || !v.videoWidth || snapping || light === 'dark') return;
-setSnapping(true);
-let best: HTMLCanvasElement | null = null, bestS = -1;
-for (let i = 0; i < 4; i++) {
-const c = grab(v);
-const sh = sharpness(c);
-if (sh > bestS) {
-bestS = sh;
-best = c;
-}
-await new Promise(r => setTimeout(r, 90));
-}
-setSnapping(false);
-if (!best) return;
-const shot = best.toDataURL('image/jpeg', 0.95);
-stopCam();
-run(shot);
-};
+const stopCam = () => setCamOn(false);
+const openCam = () => setCamOn(true);
 
 const paid = !!acc && acc.access !== 'none';
 const age = acc?.birth_year ? new Date().getFullYear() - acc.birth_year : null;
@@ -244,7 +140,7 @@ await loadAccess();
 })();
 }, []);
 
-const run = async (input: File | string | undefined) => {
+const run = async (input: File | string | undefined, fromCamera?: { soft: Issue[] }) => {
 if (!input) return;
 setError('');
 setReport(null);
@@ -254,11 +150,25 @@ setMaps(null);
 setStatus('reading');
 track('scan_start', { source: 'skin' });
 try {
-const photo = typeof input === 'string' ? input : await toAiImage(input, 1400, 0.92);
+const photo = typeof input === 'string' ? input : await toAiImage(input, 1600, 0.92);
+// uploaded photos get the same checks the camera does live: a bad photo would give a wrong skin report
+let soft: Issue[] = fromCamera?.soft ?? [];
+if (!fromCamera) {
+const q = await checkStill(photo, 'skin');
+if (q.hard.length) {
+const top = topIssue(q.hard)!;
+setError(L(`This photo can't be read accurately: ${ISSUE_TEXT[top][0]}.`, `ဒီပုံကို တိတိကျကျ မဖတ်နိုင်ပါ: ${ISSUE_TEXT[top][1]}။`));
+track('scan_fail', { code: `skin_quality_${top}` });
+setStatus('error');
+return;
+}
+soft = q.soft;
+}
 // 1. find the face (on the phone) so the maps only cover skin
 const face = await analyzeFace(photo, gender);
 const faceImg = face.croppedImage ?? photo;
 setCrop(faceImg);
+setCropLms(face.landmarks ?? null);
 const m = await makeSkinMaps(faceImg, { landmarks: face.landmarks as { x: number; y: number }[] | undefined });
 setMaps(m);
 setView(paid ? 'all' : 'spots');
@@ -276,6 +186,7 @@ const r = await callAi<{ report?: SkinReport; usable?: boolean; reason?: string;
 image: img,
 gender,
 age,
+photo: conditionsOf(soft), // light/focus notes measured on the phone, so the AI doesn't mistake them for skin
 ...(base ? { before: base.img, before_at: base.at } : {}),
 });
 if (!r.ok) {
@@ -413,55 +324,17 @@ style={{ background: 'rgb(var(--surface) / 0.6)', border: '1px solid rgb(var(--m
 {acc && !isGuest && <SkinPrefs acc={acc} onChange={setAcc} />}
 
 {/* take a photo */}
-{camOn &&
-typeof document !== 'undefined' &&
-createPortal(
-<div className="fixed inset-0 bg-black flex flex-col" style={{ zIndex: 9999 }}>
-<div className="relative flex-1 overflow-hidden">
-<video ref={videoRef} autoPlay playsInline muted className="absolute inset-0 w-full h-full object-cover" style={{ transform: 'scaleX(-1)' }} />
-<div
-className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 rounded-[50%] pointer-events-none"
-style={{
-width: 'min(68%, 340px)',
-aspectRatio: '3 / 4',
-border: `2px solid ${light === 'ok' ? 'rgb(var(--gold))' : light === 'dark' ? 'rgb(var(--err))' : '#F5B942'}`,
-boxShadow: '0 0 0 9999px rgba(0,0,0,0.4)',
+{camOn && (
+<GuidedCamera
+mode="skin"
+lang={lang}
+onClose={stopCam}
+onNoCamera={() => selfieRef.current?.click()}
+onCapture={({ frames, soft }) => {
+setCamOn(false);
+run(frames[0], { soft });
 }}
 />
-<div className="absolute inset-x-0 px-6 text-center" style={{ top: 'max(env(safe-area-inset-top), 16px)', paddingTop: 44 }}>
-<p className="text-white text-[14px] font-medium">
-{light === 'dark'
-? L('Too dark — face a window or a bright light', 'မှောင်လွန်းတယ် — ပြတင်းပေါက် ဒါမှမဟုတ် အလင်းရောင်ဘက် လှည့်ပါ')
-: light === 'dim'
-? L('A bit dark — more light = more accurate', 'နည်းနည်း မှောင်တယ် — အလင်းများရင် ပိုတိကျတယ်')
-: light === 'bright'
-? L('Too bright — move out of direct sun', 'လင်းလွန်းတယ် — နေရောင်တိုက်ရိုက်ကနေ ရှောင်ပါ')
-: L('Face in the oval, hold still. No filter.', 'မျက်နှာကို ဘဲဥပုံထဲထား၊ မလှုပ်ပါနဲ့။ Filter မသုံးပါနဲ့။')}
-</p>
-</div>
-<button
-onClick={stopCam}
-aria-label={L('Close camera', 'ကင်မရာ ပိတ်')}
-className="absolute right-4 rounded-full p-2.5 bg-black/55 text-white"
-style={{ top: 'max(env(safe-area-inset-top), 16px)' }}
->
-<X className="w-5 h-5" />
-</button>
-</div>
-<div className="flex flex-col items-center gap-2 pt-5 bg-black" style={{ paddingBottom: 'max(env(safe-area-inset-bottom), 24px)' }}>
-<button
-onClick={snap}
-disabled={snapping || light === 'dark'}
-aria-label={L('Take photo', 'ဓာတ်ပုံ ရိုက်')}
-className="w-[76px] h-[76px] rounded-full border-4 flex items-center justify-center disabled:opacity-40"
-style={{ borderColor: 'rgb(var(--gold))' }}
->
-{snapping ? <Loader2 className="w-7 h-7 animate-spin text-white" /> : <span className="w-[58px] h-[58px] rounded-full" style={{ background: 'rgb(var(--gold))' }} />}
-</button>
-<span className="text-[11px] text-white/60">{L('Hold still for a second', 'တစ်စက္ကန့် မလှုပ်ပါနဲ့')}</span>
-</div>
-</div>,
-document.body
 )}
 
 <div className="rounded-[24px] p-5" style={card}>
@@ -499,6 +372,9 @@ e.target.value = '';
 'ပြတင်းပေါက်က နေ့အလင်း၊ မိတ်ကပ်မပါ၊ filter / beauty mode မသုံး၊ ဆံပင် မျက်နှာပေါ် မကျစေနဲ့။ နှိုင်းယှဉ်ဖို့ အပတ်တိုင်း အလင်းတူတူ သုံးပါ။'
 )}
 </p>
+{(status === 'reading' || status === 'ai') && crop && cropLms && cropLms.length >= 468 && (
+<FaceMeshView src={crop} landmarks={cropLms} variant="scan" className="w-full max-w-[280px] mx-auto rounded-2xl overflow-hidden mt-4" />
+)}
 {(status === 'reading' || status === 'ai') && (
 <p className="flex items-center gap-2 text-[13px] mt-3" style={{ color: ACC }}>
 <Loader2 className="w-4 h-4 animate-spin" />
@@ -765,4 +641,5 @@ steps.length ? (
 </div>
 );
 }
+
 

@@ -11,51 +11,46 @@ export const maxDuration = 60;
 function prompt(gender: 'male' | 'female') {
 const male = gender === 'male';
 return [
-`Retouch this photo to show this exact ${male ? 'man' : 'woman'} at their peak: the same person after 6 months of`,
-'dropping body fat, perfect skincare, great sleep and grooming. Same identity, clearly better face.',
+`This is a real phone photo of a ${male ? 'man' : 'woman'}. Make a PHOTO RETOUCH of this exact photo, not a new picture:`,
+'the same person, on the same day, in the same place, after 6 months of losing face fat, good skincare, good sleep and grooming.',
+'A friend should believe it is a real unedited photo of them, and still clearly see they look leaner, sharper and healthier.',
 '',
-'THE CHANGE MUST BE OBVIOUS. Someone sliding between the original and your result must instantly see the',
-'difference in the jaw, cheeks, eyes, eyebrows and skin. If your result looks almost the same as the original, you failed.',
-'Make each change below clearly visible, but keep it something a real face could achieve.',
+'KEEP THE PHOTO EXACTLY THE SAME:',
+'- Same framing, crop, camera angle, head position, expression, hair, clothes and background, pixel for pixel where nothing changes.',
+'- Same light: same direction, same shadows, same colour temperature and white balance, same exposure. No studio light, no glow, no HDR.',
+'- Same camera look: the same sharpness, the same grain and noise, the same slight softness a phone front camera has. Do not sharpen or',
+' smooth the whole image. Do not blur or change the background.',
+'- Same identity: ethnicity, skin tone, age, eye colour, eye shape, nose, lips, ears, moles and freckles stay. Do not make the face more',
+' symmetrical than it is. Do not enlarge the eyes. Do not change the teeth.',
 '',
-'MAKE THESE CHANGES:',
+'CHANGE ONLY THIS (believable, not extreme):',
 ...(male
 ? [
-'1. Face fat: make the whole face visibly leaner, about 15-20% less soft tissue. Take fat off the cheeks,',
-' under the cheekbones, along the jaw and under the chin. The face should look narrower and more angular.',
-'2. Jaw: a sharp, clearly visible jawline from ear to chin, with defined jaw angles below the ears and a',
-' clean line between jaw and neck. Chin slightly more defined and projected.',
-'3. Cheekbones: visible cheekbones with a slight hollow underneath.',
-'4. Eyes ("hunter eyes"): the upper eyelid sits closer to the iris so less lid shows, the lower lid line is',
-' straighter, the outer corners sit level or slightly higher than the inner corners (a slight positive tilt).',
-' No bags, no dark circles, no puffiness. A calm, focused, intense gaze. Keep their own eye shape and colour.',
-'5. Eyebrows: thicker and fuller, straighter with only a slight angle, sitting a little lower and closer to the',
-' eyes, neatly groomed with clean edges. Natural hairs, not drawn on.',
-'6. Skin: clear, even, healthy colour, no spots, redness or shine. Keep real pores and texture.',
-'7. Overall: more masculine, sharper and more athletic-looking. Neck slightly thicker and firmer.',
+'1. Face fat: about 8-12% less soft tissue under the cheekbones, along the jaw and under the chin. Face a little narrower.',
+'2. Jaw: a cleaner, more visible jawline and jaw angle below the ears, with a clear line between jaw and neck. Same bone width.',
+'3. Cheekbones: slightly more visible because there is less fat, not moved or reshaped.',
+'4. Eyes: rested, no puffiness, lighter dark circles. Keep the same eye shape and lid; at most a tiny bit less lid showing.',
+'5. Eyebrows: groomed and a little fuller, with stray hairs cleaned up. Real individual hairs.',
+'6. Skin: calmer and more even, active spots and redness reduced. KEEP pores, fine texture, natural tone variation and small marks.',
 ]
 : [
-'1. Face fat: make the face visibly leaner and more sculpted, about 10-15% less soft tissue, especially',
-' under the cheekbones, along the jaw and under the chin.',
-'2. Cheekbones: higher, more visible cheekbones with soft natural contour.',
-'3. Jaw and chin: a refined, clearly visible jawline and a balanced, defined chin, still soft and feminine.',
-'4. Eyes: a lifted almond look with a slight upward tilt at the outer corners, bright and awake.',
-' No bags, no dark circles, no puffiness. Keep their own eye shape and colour. No makeup added.',
-'5. Eyebrows: fuller and groomed, with a soft natural arch and clean edges. Natural hairs, not drawn on.',
-'6. Skin: clear, even, glowing healthy skin, no spots or redness. Keep real pores and texture.',
-'7. Lips slightly fuller and better defined, in their own shape.',
-'8. Overall: fresher, more feminine and more striking.',
+'1. Face fat: about 6-10% less soft tissue under the cheekbones, along the jaw and under the chin.',
+'2. Jaw and chin: a cleaner, softly defined jawline. Same bone width.',
+'3. Cheekbones: slightly more visible because there is less fat, not moved or reshaped.',
+'4. Eyes: rested and bright, no puffiness, lighter dark circles. Same eye shape. No makeup added.',
+'5. Eyebrows: groomed and a little fuller with a soft natural shape. Real individual hairs.',
+'6. Skin: calmer, more even and healthy, active spots and redness reduced. KEEP pores, fine texture, natural tone variation and small marks.',
 ]),
 '',
-'KEEP: the person must be recognisable as themselves. Same ethnicity, skin tone, age, gender, eye colour,',
-' nose shape, hairstyle, expression, head angle, framing, clothes and background.',
-'',
-'It must look like a real, unfiltered photo with natural skin texture: no plastic skin, no beauty filter, no',
-'cartoon or painted look, no oversized eyes. No text, logos or watermarks.',
-'',
-'Return only the edited photo.',
+'AVOID (these make it look AI-made): plastic or airbrushed skin, beauty-filter glow, perfectly even skin colour, painted look,',
+'over-sharp edges or halos, model-like face, bigger eyes, changed face shape beyond the list, new lighting, changed background.',
+'No text, logos or watermarks. Return only the edited photo, the same size and shape as the original.',
 ].join('\n');
 }
+
+// closest aspect ratio the image model supports, so the result isn't cropped or stretched
+const RATIOS: [string, number][] = [['1:1', 1], ['3:4', 3 / 4], ['4:3', 4 / 3], ['2:3', 2 / 3], ['3:2', 3 / 2], ['4:5', 4 / 5], ['5:4', 5 / 4], ['9:16', 9 / 16], ['16:9', 16 / 9]];
+const nearestRatio = (r?: number) => (r && r > 0 ? RATIOS.reduce((a, b) => (Math.abs(Math.log(b[1] / r)) < Math.abs(Math.log(a[1] / r)) ? b : a))[0] : undefined);
 
 export async function POST(req: Request) {
 const user = await getUser(req);
@@ -65,7 +60,7 @@ const perDay = await morphPerDay(user.id);
 if (perDay <= 0) return Response.json({ code: 'premium' }, { status: 403 });
 if (!aiReady()) return Response.json({ code: 'not_ready' }, { status: 503 });
 
-const body = (await req.json().catch(() => ({}))) as { image?: string; gender?: string };
+const body = (await req.json().catch(() => ({}))) as { image?: string; gender?: string; ratio?: number };
 const image = parseDataUrl(body.image);
 if (!image) return Response.json({ code: 'bad_image' }, { status: 400 });
 const gender = body.gender === 'female' ? 'female' : 'male';
@@ -74,7 +69,7 @@ const left = await takeAiCredit(user.id, 'morph', perDay);
 if (left < 0) return Response.json({ code: 'limit', perDay }, { status: 429 });
 
 try {
-const out = await editImage(image, prompt(gender));
+const out = await editImage(image, prompt(gender), nearestRatio(Number(body.ratio)));
 return Response.json({ image: out, left });
 } catch (e) {
 console.error('morph failed', e);
@@ -82,4 +77,5 @@ await refundAiCredit(user.id, 'morph');
 return Response.json({ code: 'ai_error' }, { status: 502 });
 }
 }
+
 

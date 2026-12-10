@@ -516,7 +516,7 @@ const MODEL_URL =
 let landmarkerPromise: Promise<any> | null = null;
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-async function getLandmarker(): Promise<any> {
+export async function getLandmarker(): Promise<any> {
 if (landmarkerPromise) return landmarkerPromise;
 landmarkerPromise = (async () => {
 try {
@@ -628,7 +628,7 @@ return analysis;
 }
 
 /** Head angle from MediaPipe's 4x4 face transform (column-major). */
-function headPose(m?: number[] | Float32Array) {
+export function headPose(m?: number[] | Float32Array) {
 if (!m || m.length < 16) return null;
 const r00 = m[0], r10 = m[1], r20 = m[2], r21 = m[6], r22 = m[10];
 const deg = 180 / Math.PI;
@@ -642,7 +642,7 @@ roll: fold(Math.atan2(r10, r00) * deg),
 }
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-function blendshapeMap(cats?: any[]): Record<string, number> | null {
+export function blendshapeMap(cats?: any[]): Record<string, number> | null {
 if (!cats || !cats.length) return null;
 const out: Record<string, number> = {};
 for (const c of cats) out[c.categoryName] = c.score;
@@ -776,4 +776,5 @@ if (ai == null || !Number.isFinite(ai)) return geo;
 const v = GEO_WEIGHT * geo + (1 - GEO_WEIGHT) * ai;
 return Math.round(clamp(v, 1, 10) * 10) / 10;
 }
+
 

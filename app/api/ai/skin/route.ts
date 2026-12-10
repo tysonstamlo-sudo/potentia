@@ -128,6 +128,20 @@ budget
 : ''
 }`;
 
+// What the phone measured about the photo (light, focus). Told to the AI so it doesn't read the camera as skin.
+const PHOTO_NOTES: Record<string, string> = {
+warm_light: 'The photo was taken under warm yellow indoor light: do not count the yellow/orange tint as redness, dullness or pigment.',
+low_light: 'The photo is a little dark: camera noise can look like pores or small spots; do not over-count them.',
+side_light: 'Light comes more from one side: shadows on the darker side are not dark patches.',
+soft_focus: 'The photo is slightly soft: be careful with texture and pores, give lower severity when unsure.',
+smoothed: 'The skin may be smoothed by a beauty filter: if the skin texture looks unnaturally smooth, return usable false with reason "Turn off beauty mode".',
+low_res: 'The face is small in the photo: judge only what is clearly visible, lower severity when unsure.',
+};
+const photoNotes = (list?: string[]) => {
+const notes = (Array.isArray(list) ? list : []).map(k => PHOTO_NOTES[k]).filter(Boolean);
+return notes.length ? `\n\nPHOTO CONDITIONS (measured on the phone):\n- ${notes.join('\n- ')}` : '';
+};
+
 export async function POST(req: Request) {
 const user = await getUser(req);
 if (!user) return Response.json({ code: 'auth' }, { status: 401 });
@@ -137,7 +151,7 @@ const db = adminDb();
 const { data: access } = await db.rpc('skin_access', { p_uid: user.id });
 if (!access || access === 'none') return Response.json({ code: 'skin' }, { status: 403 });
 
-const body = (await req.json().catch(() => ({}))) as { image?: string; gender?: string; age?: number; before?: string; before_at?: number };
+const body = (await req.json().catch(() => ({}))) as { image?: string; gender?: string; age?: number; before?: string; before_at?: number; photo?: string[] };
 const image = parseDataUrl(body.image);
 if (!image) return Response.json({ code: 'bad_image' }, { status: 400 });
 const before = body.before ? parseDataUrl(body.before) : null;
@@ -155,7 +169,7 @@ const left = await takeAiCredit(user.id, 'skin', PER_DAY);
 if (left < 0) return Response.json({ code: 'limit', perDay: PER_DAY }, { status: 429 });
 
 try {
-const r = await askJSON<SkinReport>(beforeDays != null && before ? [before, image] : [image], prompt(gender, age, mom, budget, beforeDays));
+const r = await askJSON<SkinReport>(beforeDays != null && before ? [before, image] : [image], prompt(gender, age, mom, budget, beforeDays) + photoNotes(body.photo));
 if (!r || r.usable === false) {
 await refundAiCredit(user.id, 'skin');
 return Response.json({ usable: false, reason: r?.reason ?? 'Use a clear, front-facing selfie in daylight.' });
@@ -215,4 +229,5 @@ await refundAiCredit(user.id, 'skin');
 return Response.json({ code: 'ai_error' }, { status: 502 });
 }
 }
+
 

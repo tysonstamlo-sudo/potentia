@@ -32,6 +32,9 @@ import { fmtMMK, planMmk, LITE_TIERS } from '../../lib/payments';
 import { track } from '../../lib/track';
 import { notify } from '../../lib/notify';
 import { addPhoto, lastPhoto } from '../../lib/gallery';
+import GuidedCamera from './GuidedCamera';
+import FaceMeshView from './FaceMeshView';
+import { checkStill, topIssue, ISSUE_TEXT, type Issue } from '../../lib/photoQuality';
 import {
 Camera,
 Upload,
@@ -166,6 +169,10 @@ const [showGallery, setShowGallery] = useState(false);
 const [tier, setTier] = useState<string | null>(null); // which plan they are on
 const [ghost, setGhost] = useState<string | null>(null); // last photo, shown faintly over the camera
 const [ghostOn, setGhostOn] = useState(true);
+const [guided, setGuided] = useState(false); // full-screen coached camera for the front photo
+const [photoCheck, setPhotoCheck] = useState<{ hard: Issue[]; soft: Issue[] } | null>(null); // quality of the front photo
+const [scanVis, setScanVis] = useState<{ img: string; lms: { x: number; y: number }[] } | null>(null); // face web while analysing
+const [scanPhase, setScanPhase] = useState(0);
 
 const fileInputRef = useRef<HTMLInputElement>(null);
 const videoRef = useRef<HTMLVideoElement>(null);
@@ -206,6 +213,13 @@ return () => {
 streamRef.current?.getTracks().forEach(t => t.stop());
 };
 }, []);
+
+// steps shown under the face web while analysing
+useEffect(() => {
+if (status !== 'scanning') return;
+const id = setInterval(() => setScanPhase(p => p + 1), 1150);
+return () => clearInterval(id);
+}, [status]);
 
 // Full breakdown is open on your local dev server so you can test without paying.
 const showFull = isPremium || process.env.NODE_ENV === 'development';
@@ -253,14 +267,20 @@ const file = e.target.files?.[0];
 if (!file) return;
 const reader = new FileReader();
 reader.onload = () => {
-setImagePreview(reader.result as string);
+const url = reader.result as string;
+setImagePreview(url);
 setStatus('capture');
+if (step === 'front') {
+setPhotoCheck(null);
+checkStill(url, 'face').then(setPhotoCheck);
+}
 };
 reader.readAsDataURL(file);
 e.target.value = '';
 };
 
-const startCamera = async () => {
+const startCamera = async (forStep?: Step) => {
+const st = forStep ?? (status === 'idle' ? 'front' : step);
 if (!canScan) return;
 if (status === 'idle') track('scan_start', { source: 'camera' });
 if (status === 'idle') {
@@ -268,9 +288,17 @@ setStep('front');
 setShots({});
 }
 setSource('camera');
+if (st === 'front') {
+// the front photo is the one that gets scored: full-screen camera that coaches you and snaps by itself
+setStatus('capture');
+setImagePreview(null);
+setPhotoCheck(null);
+setGuided(true);
+return;
+}
 try {
 const stream = await navigator.mediaDevices.getUserMedia({
-video: { facingMode: 'user', width: { ideal: 1280 }, height: { ideal: 1280 } },
+video: { facingMode: 'user', width: { ideal: 1920 }, height: { ideal: 1920 } },
 });
 streamRef.current = stream;
 setCameraActive(true);
@@ -338,6 +366,7 @@ setStatus('idle');
 
 const retake = () => {
 setImagePreview(null);
+setPhotoCheck(null);
 if (step === 'front') setFrontBurst([]);
 if (source === 'camera') startCamera();
 else fileInputRef.current?.click();
@@ -352,9 +381,11 @@ if (step === 'nose') {
 runScan(updated);
 return;
 }
-setStep(step === 'front' ? 'eye' : 'nose');
+const next: Step = step === 'front' ? 'eye' : 'nose';
+setStep(next);
 setImagePreview(null);
-if (source === 'camera') startCamera();
+setPhotoCheck(null);
+if (source === 'camera') startCamera(next);
 };
 
 // Analyse with the photos taken so far (close-ups are optional)
@@ -368,12 +399,16 @@ runScan(updated);
 const runScan = async (sh: Partial<Record<Step, string>>) => {
 if (!sh.front) return;
 stopCamera();
+setScanVis(null);
+setScanPhase(0);
 setStatus('scanning');
 const started = Date.now();
 try {
 // Camera: combine the 5 frames. Upload: single photo.
 const geoAnalysis =
 frontBurst.length > 1 ? await analyzeFaceBurst(frontBurst, gender) : await analyzeFace(sh.front, gender);
+const visAt = Date.now();
+if (geoAnalysis.landmarks?.length) setScanVis({ img: geoAnalysis.croppedImage ?? sh.front, lms: geoAnalysis.landmarks });
 
 // AI judge: one cropped frame. Sees face fat, jaw definition, eye area, skin.
 let ai: AiRating | null = null;
@@ -422,7 +457,8 @@ nose: sh.nose,
 /* skin is optional */
 }
 setSkin(skinReading);
-const wait = Math.max(0, 1600 - (Date.now() - started));
+// let the face web and measurements finish drawing (about 4.5 s) so people see what was measured
+const wait = Math.max(0, 1600 - (Date.now() - started), 4600 - (Date.now() - visAt));
 await new Promise(r => setTimeout(r, wait));
 // Compare with earlier scans before saving this one
 let fb: ScanFeedback | null = null;
@@ -520,6 +556,8 @@ setShots({});
 setStep('front');
 setImagePreview(null);
 setErrorMsg('');
+setPhotoCheck(null);
+setScanVis(null);
 };
 
 const shareResult = async () => {
@@ -607,7 +645,7 @@ color: isPremium ? 'rgb(var(--gold))' : 'rgb(var(--muted))',
 
 {canScan ? (
 <div className="flex gap-3">
-<button onClick={startCamera} className="flex items-center gap-2 font-medium py-3 px-6 rounded-xl text-[13px] tracking-wide" style={primaryBtn}>
+<button onClick={() => startCamera()} className="flex items-center gap-2 font-medium py-3 px-6 rounded-xl text-[13px] tracking-wide" style={primaryBtn}>
 <Camera className="w-4 h-4" /> {t("Use Camera")}
 </button>
 <button onClick={openFilePicker} className="flex items-center gap-2 text-[rgb(var(--muted-hover))] font-medium py-3 px-6 rounded-xl text-[13px] tracking-wide" style={ghostBtn}>
@@ -642,6 +680,24 @@ style={{ background: 'rgb(var(--gold) / 0.1)', color: 'rgb(var(--gold))', border
 )}
 
 
+{guided && (
+<GuidedCamera
+mode="face"
+lang={lang}
+onClose={() => {
+setGuided(false);
+if (!imagePreview) cancelCapture();
+}}
+onNoCamera={() => alert(L('Camera access denied or unavailable. Try uploading a photo instead.', 'ကင်မရာ သုံးခွင့် မရပါ။ ဓာတ်ပုံ upload လုပ်ပါ။'))}
+onCapture={({ frames, soft }) => {
+setGuided(false);
+setFrontBurst(frames);
+setImagePreview(frames[0]);
+setPhotoCheck({ hard: [], soft });
+}}
+/>
+)}
+
 {/* Capture: 3 steps (front, eye close-up, nose close-up) */}
 {status === 'capture' && (
 <div className="rounded-2xl p-6 flex flex-col items-center" style={cardStyle}>
@@ -666,7 +722,7 @@ STEP_COPY[st].n <= STEP_COPY[step].n ? 'rgb(var(--gold))' : 'rgb(var(--muted) / 
 <p className="w-full text-xs text-[rgb(var(--muted-hover))] leading-relaxed mb-5">{t(STEP_COPY[step].how)}</p>
 
 <div
-className={`relative w-64 h-64 overflow-hidden mb-6 ${step === 'front' ? 'rounded-full portrait-ring' : 'rounded-2xl'}`}
+className={`relative w-full max-w-[300px] aspect-square overflow-hidden mb-6 ${step === 'front' ? 'rounded-full portrait-ring' : 'rounded-2xl'}`}
 style={{ background: 'rgb(var(--bg))', border: '2px solid rgb(var(--gold) / 0.4)' }}
 >
 {cameraActive && !imagePreview && (
@@ -682,7 +738,7 @@ style={{ background: 'rgb(var(--bg))', border: '2px solid rgb(var(--gold) / 0.4)
 )}
 {!cameraActive && !imagePreview && (
 <div className="absolute inset-0 flex flex-col items-center justify-center gap-3">
-<button onClick={startCamera} className="flex items-center gap-2 font-medium py-2.5 px-5 rounded-xl text-xs" style={primaryBtn}>
+<button onClick={() => startCamera()} className="flex items-center gap-2 font-medium py-2.5 px-5 rounded-xl text-xs" style={primaryBtn}>
 <Camera className="w-4 h-4" /> {t("Use camera")}
 </button>
 <button
@@ -744,6 +800,20 @@ style={primaryBtn}
 </button>
 )}
 
+{imagePreview && step === 'front' && photoCheck && (photoCheck.hard.length > 0 || photoCheck.soft.length > 0) && (
+<div
+className="w-full -mt-2 mb-4 rounded-xl px-3.5 py-2.5 text-[12px] font-semibold text-center"
+style={{
+background: photoCheck.hard.length ? 'rgb(var(--err) / 0.12)' : 'rgb(var(--gold) / 0.1)',
+color: photoCheck.hard.length ? 'rgb(var(--err))' : 'rgb(var(--gold))',
+}}
+>
+{photoCheck.hard.length
+? L(`Can't score this photo: ${ISSUE_TEXT[topIssue(photoCheck.hard)!][0]}`, `ဒီပုံကို အမှတ်မပေးနိုင်ပါ: ${ISSUE_TEXT[topIssue(photoCheck.hard)!][1]}`)
+: L(`Tip for next time: ${ISSUE_TEXT[topIssue(photoCheck.soft)!][0]}`, `နောက်တစ်ခါအတွက်: ${ISSUE_TEXT[topIssue(photoCheck.soft)!][1]}`)}
+</div>
+)}
+
 {imagePreview && (
 <div className="flex gap-3">
 <button
@@ -753,7 +823,12 @@ style={ghostBtn}
 >
 <RefreshCw className="w-4 h-4" /> {t("Retake")}
 </button>
-<button onClick={nextStep} className="flex items-center gap-2 font-medium py-3 px-6 rounded-xl text-[13px] tracking-wide" style={primaryBtn}>
+<button
+onClick={nextStep}
+disabled={step === 'front' && !!photoCheck?.hard.length}
+className="flex items-center gap-2 font-medium py-3 px-6 rounded-xl text-[13px] tracking-wide disabled:opacity-40"
+style={primaryBtn}
+>
 {step === 'nose' ? (
 <>
 <Sparkles className="w-4 h-4" /> {t("Analyze")}
@@ -765,7 +840,7 @@ style={ghostBtn}
 </div>
 )}
 
-{(step === 'front' && imagePreview) || step === 'eye' || (step === 'nose' && !imagePreview) ? (
+{(step === 'front' && imagePreview && !photoCheck?.hard.length) || step === 'eye' || (step === 'nose' && !imagePreview) ? (
 <button onClick={analyzeNow} className="mt-4 text-[11px] text-[rgb(var(--muted))] underline underline-offset-4">
 {t("Skip close-ups and analyze now")}
 </button>
@@ -774,7 +849,38 @@ style={ghostBtn}
 )}
 
 {/* Scanning */}
-{status === 'scanning' && (
+{status === 'scanning' && scanVis && (
+<div className="rounded-2xl p-5 flex flex-col items-center" style={cardStyle}>
+<FaceMeshView
+src={scanVis.img}
+landmarks={scanVis.lms}
+variant="scan"
+className="w-full max-w-[320px] rounded-2xl overflow-hidden mb-5"
+imgClassName="block w-full h-auto"
+/>
+{(() => {
+const phases: [string, string][] = [
+['Mapping 478 points on your face', 'မျက်နှာပေါ်က အမှတ် ၄၇၈ ခု ဆွဲနေတယ်'],
+['Measuring symmetry and facial thirds', 'အချိုးညီမှုနဲ့ မျက်နှာ သုံးပိုင်း တိုင်းနေတယ်'],
+['Checking eyes, cheekbones and jaw', 'မျက်လုံး၊ ပါးရိုးနဲ့ မေးရိုး စစ်နေတယ်'],
+['AI judge reviewing your photo', 'AI က ဓာတ်ပုံကို စစ်ဆေးနေတယ်'],
+['Reading your skin', 'အသားအရေ ဖတ်နေတယ်'],
+];
+const k = Math.min(scanPhase, phases.length - 1);
+return (
+<>
+<h3 className="font-display text-lg text-[rgb(var(--gold))] font-semibold mb-3 text-center">{L(...phases[k])}</h3>
+<div className="flex gap-1.5">
+{phases.map((_, i) => (
+<span key={i} className="h-1.5 w-7 rounded-full transition-all" style={{ background: i <= k ? 'rgb(var(--gold))' : 'rgb(var(--muted) / 0.25)' }} />
+))}
+</div>
+</>
+);
+})()}
+</div>
+)}
+{status === 'scanning' && !scanVis && (
 <div className="rounded-2xl p-6 flex flex-col items-center" style={cardStyle}>
 <div
 className="relative w-64 h-64 rounded-full overflow-hidden mb-6"
@@ -813,25 +919,12 @@ style={{ background: 'rgb(var(--bg))', border: '2px solid rgb(var(--gold) / 0.4)
 className="relative w-full max-w-xs rounded-2xl overflow-hidden"
 style={{ border: '1px solid rgb(var(--gold) / 0.35)' }}
 >
-{(result.croppedImage || imagePreview) && (
+{(result.croppedImage || imagePreview) &&
+(result.landmarks && result.landmarks.length >= 468 ? (
+<FaceMeshView src={result.croppedImage || imagePreview || ''} landmarks={result.landmarks} variant="result" />
+) : (
 // eslint-disable-next-line @next/next/no-img-element
 <img src={result.croppedImage || imagePreview || ''} alt="Scanned" className="block w-full h-auto" />
-)}
-{result.overlay.map((pt, i) => (
-<span
-key={i}
-className="absolute rounded-full"
-style={{
-left: `${pt.x * 100}%`,
-top: `${pt.y * 100}%`,
-width: 5,
-height: 5,
-marginLeft: -2.5,
-marginTop: -2.5,
-background: 'rgb(var(--gold))',
-boxShadow: '0 0 6px rgb(var(--gold))',
-}}
-/>
 ))}
 </div>
 {(() => {
@@ -1553,4 +1646,5 @@ onClose={() => setShowGallery(false)}
 </div>
 );
 }
+
 

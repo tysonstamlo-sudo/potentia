@@ -8,7 +8,8 @@ import { useLang } from '../../lib/i18n';
 import { track } from '../../lib/track';
 import { toAiImage, callAi, aiErrorText, matchPhotoGrain } from '../../lib/aiClient';
 import { saveMorph } from '../../lib/morphStore';
-import { Sparkles, Lock, Loader2, Download, Share2, RefreshCw, Crown } from 'lucide-react';
+import { makeShareCard, shareCard, saveCard, type CardFormat } from '../../lib/shareCard';
+import { Sparkles, Lock, Loader2, Download, Share2, RefreshCw, Crown, X } from 'lucide-react';
 
 const CONSENT_KEY = 'ptn_morph_ok';
 // What the AI changes (kept in sync with the numbered list in app/api/ai/morph/route.ts)
@@ -120,6 +121,25 @@ const [error, setError] = useState('');
 const [left, setLeft] = useState<number | null>(null);
 const [step, setStep] = useState(0);
 const [mode, setMode] = useState<'before' | 'compare' | 'after'>('after');
+// share picture: before + after side by side with Potentia branding
+const [sheet, setSheet] = useState(false);
+const [fmt, setFmt] = useState<CardFormat>('story');
+const [card, setCard] = useState<string | null>(null);
+const [cardBusy, setCardBusy] = useState(false);
+
+useEffect(() => {
+if (!sheet || !before || !result) return;
+let alive = true;
+setCardBusy(true);
+setCard(null);
+makeShareCard(before, result, fmt)
+.then(u => alive && setCard(u))
+.catch(() => alive && setCard(null))
+.finally(() => alive && setCardBusy(false));
+return () => {
+alive = false;
+};
+}, [sheet, fmt, before, result]);
 
 useEffect(() => {
 if (state !== 'loading') return;
@@ -176,25 +196,13 @@ setState('error');
 }
 };
 
-const save = () => {
-if (!result) return;
-const a = document.createElement('a');
-a.href = result;
-a.download = 'potentia-best-version.png';
-a.click();
+const share = () => {
+if (!result || !before) return;
+setSheet(true);
 };
-
-const share = async () => {
-if (!result) return;
-try {
-const blob = await (await fetch(result)).blob();
-const file = new File([blob], 'potentia-best-version.png', { type: blob.type || 'image/png' });
-const nav = navigator as Navigator & { canShare?: (d: { files: File[] }) => boolean };
-if (nav.canShare && nav.canShare({ files: [file] })) await nav.share({ files: [file], title: 'Potentia', text: `My potential 👀 ${window.location.origin}` });
-else save();
-} catch {
-/* closed */
-}
+const sendCard = async () => {
+if (!card) return;
+await shareCard(card, `My potential 👀 ${window.location.origin}`);
 };
 
 /* ---------- locked (free + trial) ---------- */
@@ -217,7 +225,7 @@ return (
 {t('See yourself at your peak')}
 </p>
 <p className="text-xs text-white/85 mt-1.5 max-w-[240px]" style={{ textShadow: '0 1px 8px rgb(0 0 0 / 0.6)' }}>
-{L('See yourself fully looksmaxxed: lean face, sharp jaw, hunter eyes, strong brows, clear skin.', 'အပြည့်အဝ looksmax လုပ်ထားတဲ့ သင့်ကိုယ်သင် ကြည့်ပါ: မျက်နှာသွယ်၊ မေးရိုးထင်ရှား၊ hunter eyes၊ မျက်ခုံးထူ၊ အသားအရေကြည်။')}
+{L('See yourself at your peak: leaner face, sharper jaw, rested eyes, groomed brows, clear skin. Still you.', 'အကောင်းဆုံး သင့်ကိုယ်သင် ကြည့်ပါ: မျက်နှာသွယ်၊ မေးရိုးထင်ရှား၊ မျက်လုံးလန်းဆန်း၊ မျက်ခုံးသပ်ရပ်၊ အသားအရေကြည်။ သင်ပဲ ဖြစ်နေဆဲ။')}
 </p>
 </div>
 </div>
@@ -303,13 +311,66 @@ style={mode === 'after' ? { background: 'rgb(var(--gold))', color: 'rgb(var(--bg
 <button onClick={share} className="flex-1 flex items-center justify-center gap-2 rounded-full py-4 text-[14px] font-semibold" style={primaryBtn}>
 <Share2 className="w-4 h-4" /> {t('Share')}
 </button>
-<button onClick={save} aria-label={t('Save')} className="w-[52px] h-[52px] rounded-full flex items-center justify-center" style={{ background: 'rgb(var(--muted) / 0.14)', color: 'rgb(var(--muted-hover))' }}>
+<button onClick={share} aria-label={t('Save')} className="w-[52px] h-[52px] rounded-full flex items-center justify-center" style={{ background: 'rgb(var(--muted) / 0.14)', color: 'rgb(var(--muted-hover))' }}>
 <Download className="w-5 h-5" />
 </button>
 <button onClick={run} aria-label={t('Again')} className="w-[52px] h-[52px] rounded-full flex items-center justify-center" style={{ background: 'rgb(var(--muted) / 0.14)', color: 'rgb(var(--muted-hover))' }}>
 <RefreshCw className="w-5 h-5" />
 </button>
 </div>
+
+{sheet && (
+<div className="fixed inset-0 flex items-end sm:items-center justify-center" style={{ zIndex: 9998, background: 'rgb(0 0 0 / 0.7)', backdropFilter: 'blur(6px)' }} onClick={() => setSheet(false)}>
+<div
+className="w-full max-w-md rounded-t-[28px] sm:rounded-[28px] p-5"
+style={{ background: 'rgb(var(--bg))', border: '1px solid rgb(var(--muted) / 0.2)', paddingBottom: 'max(env(safe-area-inset-bottom), 20px)' }}
+onClick={e => e.stopPropagation()}
+>
+<div className="flex items-center justify-between mb-3">
+<span className="font-display text-[17px] font-bold text-[rgb(var(--gold))]">{L('Share your before & after', 'အရင်နဲ့ အခု မျှဝေပါ')}</span>
+<button onClick={() => setSheet(false)} aria-label={t('Close')} className="w-9 h-9 rounded-full flex items-center justify-center" style={{ background: 'rgb(var(--muted) / 0.14)', color: 'rgb(var(--muted-hover))' }}>
+<X className="w-4 h-4" />
+</button>
+</div>
+<div className="flex justify-center mb-3">
+<div className="inline-flex rounded-full p-1" style={{ background: 'rgb(var(--muted) / 0.14)' }}>
+{(
+[
+['story', L('Story 9:16', 'Story 9:16')],
+['post', L('Post 4:5', 'Post 4:5')],
+] as const
+).map(([k, label]) => (
+<button
+key={k}
+onClick={() => setFmt(k)}
+className="rounded-full px-4 py-1.5 text-[12px] font-bold transition-all"
+style={fmt === k ? { background: 'rgb(var(--gold))', color: 'rgb(var(--bg))' } : { color: 'rgb(var(--muted-hover))' }}
+>
+{label}
+</button>
+))}
+</div>
+</div>
+<div className="mx-auto rounded-2xl overflow-hidden flex items-center justify-center" style={{ aspectRatio: fmt === 'story' ? '9 / 16' : '4 / 5', maxHeight: '52vh', background: 'rgb(var(--muted) / 0.1)' }}>
+{card && !cardBusy ? (
+// eslint-disable-next-line @next/next/no-img-element
+<img src={card} alt={L('Before and after', 'အရင်နဲ့ အခု')} className="w-full h-full object-contain" />
+) : (
+<Loader2 className="w-6 h-6 animate-spin text-[rgb(var(--gold))]" />
+)}
+</div>
+<div className="flex items-center gap-2.5 mt-4">
+<button onClick={sendCard} disabled={!card} className="flex-1 flex items-center justify-center gap-2 rounded-full py-4 text-[14px] font-semibold disabled:opacity-50" style={primaryBtn}>
+<Share2 className="w-4 h-4" /> {L('Share to story or post', 'Story / Post မှာ မျှဝေ')}
+</button>
+<button onClick={() => card && saveCard(card)} disabled={!card} aria-label={t('Save')} className="w-[52px] h-[52px] rounded-full flex items-center justify-center disabled:opacity-50" style={{ background: 'rgb(var(--muted) / 0.14)', color: 'rgb(var(--muted-hover))' }}>
+<Download className="w-5 h-5" />
+</button>
+</div>
+<p className="text-[11px] text-[rgb(var(--muted))] text-center mt-2">{L('Only shared if you choose to. Instagram, Facebook, TikTok, Messenger…', 'သင် ရွေးမှသာ မျှဝေမယ်။ Instagram, Facebook, TikTok, Messenger…')}</p>
+</div>
+</div>
+)}
 </>
 ) : state === 'loading' ? (
 <div className="relative rounded-[28px] overflow-hidden" style={{ aspectRatio: '3 / 4' }}>

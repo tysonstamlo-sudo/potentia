@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { Geist, Geist_Mono, Sora, Plus_Jakarta_Sans } from "next/font/google";
 import "./globals.css";
+import UpdateWatcher from "./components/UpdateWatcher";
 
 const geistSans = Geist({
 variable: "--font-geist-sans",
@@ -67,9 +68,11 @@ lang="en"
 className={`${geistSans.variable} ${geistMono.variable} ${sora.variable} ${jakarta.variable} h-full antialiased`}
 >
 <body className="min-h-full flex flex-col overscroll-none select-none">
+<UpdateWatcher />
 {children}
 </body>
 </html>
 );
 }
+
 

@@ -182,6 +182,13 @@ const [busyId, setBusyId] = useState<string | null>(null);
 const [focusId, setFocusId] = useState<string | null>(null);
 const [focusDone, setFocusDone] = useState<{ name: string; text: string } | null>(null);
 const [msg, setMsg] = useState('');
+// cash-outs: every time the team takes money out (Revenue resets to 0 after each one)
+type Cashout = { id: string; amount_mmk: number; revenue_mmk: number; note: string | null; created_at: string };
+const [cashouts, setCashouts] = useState<Cashout[]>([]);
+const [affPaid, setAffPaid] = useState<{ amount_mmk: number; at: string }[]>([]);
+const [coAmount, setCoAmount] = useState('');
+const [coNote, setCoNote] = useState('');
+const [coOpen, setCoOpen] = useState(false);
 
 const loadAll = useCallback(async () => {
 setLoading(true);
@@ -212,6 +219,18 @@ if (bl.error) console.error('bills', bl.error);
 const { data: af, error: afErr } = await supabase.rpc('admin_affiliate_stats');
 if (afErr) console.error('affiliates', afErr);
 setAffs((af as AffiliateNumbers[] | null) ?? []);
+const [{ data: co, error: coErr }, { data: ap }] = await Promise.all([
+supabase.from('cashouts').select('id, amount_mmk, revenue_mmk, note, created_at').order('created_at', { ascending: false }),
+supabase.from('affiliate_payouts').select('*'),
+]);
+if (coErr) console.error('cashouts (run cashouts.sql in Supabase)', coErr);
+setCashouts(((co as Cashout[] | null) ?? []).map(c => ({ ...c, amount_mmk: Number(c.amount_mmk), revenue_mmk: Number(c.revenue_mmk) })));
+setAffPaid(
+((ap as Record<string, unknown>[] | null) ?? []).map(r => ({
+amount_mmk: Number(r.amount_mmk ?? 0),
+at: String(r.created_at ?? r.paid_at ?? new Date(0).toISOString()),
+})),
+);
 const { data: aa, error: aaErr } = await supabase
 .from('affiliate_applications')
 .select('id, user_id, name, contact, platform, followers, plan, wanted_code, status, created_at')
@@ -495,6 +514,37 @@ setMsg(error ? 'Could not save the payout.' : `Marked ${mmk(owed)} paid to ${a.n
 await loadAll();
 };
 
+const recordCashout = async (revenueInPeriod: number) => {
+const amount = Math.round(Number(coAmount));
+if (!amount || amount <= 0) {
+setMsg('Type how much you took out.');
+return;
+}
+const split = TEAM.map(m => `${m.name} ${mmk(amount * m.share)}`).join('\n');
+if (!confirm(`Record a cash-out of ${mmk(amount)}?\n\nSplit:\n${split}\n\nRevenue will start again from 0 after this.`)) return;
+setBusyId('cashout');
+const { error } = await supabase.from('cashouts').insert({ amount_mmk: amount, revenue_mmk: Math.round(revenueInPeriod), note: coNote.trim() || null });
+setBusyId(null);
+if (error) {
+setMsg('Could not save. Did you run cashouts.sql in Supabase?');
+return;
+}
+setMsg(`Saved: ${mmk(amount)} taken out. Revenue starts again from 0.`);
+setCoOpen(false);
+setCoAmount('');
+setCoNote('');
+await loadAll();
+};
+
+const removeCashout = async (c: Cashout) => {
+if (!confirm(`Delete the cash-out of ${mmk(c.amount_mmk)} from ${new Date(c.created_at).toLocaleDateString()}? Only do this if it was a mistake.`)) return;
+setBusyId(c.id);
+const { error } = await supabase.from('cashouts').delete().eq('id', c.id);
+setBusyId(null);
+setMsg(error ? 'Could not delete it.' : 'Cash-out deleted.');
+await loadAll();
+};
+
 const toggleAffiliate = async (a: AffiliateNumbers) => {
 setBusyId(a.id);
 await supabase.from('affiliates').update({ active: !a.active }).eq('id', a.id);
@@ -578,6 +628,18 @@ const premiumMonth = sum(month);
 const totalAll = premiumAll + shopAll;
 const totalMonth = premiumMonth + shopMonth;
 const totalToday = sum(today) + shopToday;
+// money in between two moments (premium + shop 20%), for cash-out periods
+const revenueBetween = (from: Date, to: Date = new Date(8.64e15)) =>
+sum(approved.filter(r => paidAt(r) >= from && paidAt(r) < to)) +
+shopCut(legacySold.filter(o => orderPaidAt(o) >= from && orderPaidAt(o) < to)) +
+billSum(paidBills.filter(b => billPaidAt(b) >= from && billPaidAt(b) < to));
+const lastCashout = cashouts[0] ? new Date(cashouts[0].created_at) : null;
+const sinceLast = revenueBetween(lastCashout ?? new Date(0));
+const affPaidSinceLast = affPaid.filter(a => new Date(a.at) >= (lastCashout ?? new Date(0))).reduce((t, a) => t + a.amount_mmk, 0);
+const takenAll = cashouts.reduce((t, c) => t + c.amount_mmk, 0);
+const affPaidAll = affPaid.reduce((t, a) => t + a.amount_mmk, 0);
+// what should still be in the account: everything earned, minus affiliates paid, minus what the team took
+const leftInAccount = Math.max(0, totalAll - affPaidAll - takenAll);
 // only old orders paid to Potentia need you; new ones are checked by the seller
 const pendingOrders = orders.filter(o => o.status === 'pending' && o.pay_to !== 'seller');
 const paidUserIds = new Set(approved.map(r => r.user_id));
@@ -786,6 +848,110 @@ Approve
 {/* ---------- revenue ---------- */}
 {tab === 'revenue' && (
 <div className="space-y-4">
+{/* ---------- cash-outs ---------- */}
+<div className="rounded-2xl p-5" style={accentStyle}>
+<span className="text-[10px] tracking-[0.2em] text-[rgb(var(--gold))] uppercase">
+{lastCashout ? `Since last cash-out · ${lastCashout.toLocaleDateString()}` : 'Since the start (no cash-out yet)'}
+</span>
+<div className="font-display text-3xl font-bold text-[rgb(var(--gold))] mt-1">{mmk(sinceLast)}</div>
+<p className="text-[11px] text-[rgb(var(--muted))] mt-1">
+New money in since you last took money out{affPaidSinceLast > 0 ? ` · ${mmk(affPaidSinceLast)} paid to affiliates in this time` : ''}.
+</p>
+<div className="grid grid-cols-2 gap-3 mt-4">
+<div>
+<span className="text-[10px] text-[rgb(var(--muted))] uppercase tracking-wide">Should be in the account</span>
+<p className="font-display text-base font-semibold text-[rgb(var(--gold))]">{mmk(leftInAccount)}</p>
+</div>
+<div>
+<span className="text-[10px] text-[rgb(var(--muted))] uppercase tracking-wide">Taken out, all time</span>
+<p className="font-display text-base font-semibold text-[rgb(var(--gold))]">{mmk(takenAll)}</p>
+</div>
+</div>
+
+{!coOpen ? (
+<button
+onClick={() => {
+setCoAmount(String(Math.round(leftInAccount)));
+setCoOpen(true);
+}}
+className="w-full mt-4 flex items-center justify-center gap-2 text-sm font-semibold rounded-xl py-3"
+style={primaryBtn}
+>
+<Wallet className="w-4 h-4" /> We took money out
+</button>
+) : (
+<div className="mt-4 space-y-2">
+<div className="flex items-center gap-2">
+<input
+value={coAmount}
+onChange={e => setCoAmount(e.target.value.replace(/[^0-9]/g, ''))}
+inputMode="numeric"
+placeholder="Amount"
+className="flex-1 min-w-0 rounded-xl px-3 py-2.5 bg-transparent text-[rgb(var(--gold))] font-display focus:outline-none"
+style={{ border: '1px solid rgb(var(--muted) / 0.25)', fontSize: 18 }}
+/>
+<span className="text-sm text-[rgb(var(--muted-hover))]">MMK</span>
+</div>
+<input
+value={coNote}
+onChange={e => setCoNote(e.target.value)}
+placeholder="Note (optional), e.g. KBZ to Lucifer"
+className="w-full rounded-xl px-3 py-2.5 bg-transparent text-[rgb(var(--gold))] focus:outline-none"
+style={{ border: '1px solid rgb(var(--muted) / 0.25)', fontSize: 16 }}
+/>
+{Number(coAmount) > 0 && (
+<div className="rounded-xl p-3 text-[12px]" style={{ background: 'rgb(var(--muted) / 0.08)' }}>
+{TEAM.map(m => (
+<div key={m.name} className="flex justify-between py-0.5">
+<span className="text-[rgb(var(--muted-hover))]">
+{m.name} <span className="text-[rgb(var(--muted))]">{Math.round(m.share * 100)}%</span>
+</span>
+<span className="font-display text-[rgb(var(--gold))]">{mmk(Number(coAmount) * m.share)}</span>
+</div>
+))}
+</div>
+)}
+<div className="grid grid-cols-3 gap-2">
+<button onClick={() => setCoOpen(false)} className="text-sm rounded-xl py-2.5" style={ghostBtn}>
+Cancel
+</button>
+<button
+onClick={() => recordCashout(sinceLast)}
+disabled={busyId === 'cashout'}
+className="col-span-2 flex items-center justify-center gap-2 text-sm font-semibold rounded-xl py-2.5 disabled:opacity-50"
+style={primaryBtn}
+>
+{busyId === 'cashout' ? <Loader2 className="w-4 h-4 animate-spin" /> : <Check className="w-4 h-4" />} Save cash-out
+</button>
+</div>
+</div>
+)}
+
+{cashouts.length > 0 && (
+<div className="mt-5">
+<span className="text-[10px] tracking-[0.2em] text-[rgb(var(--muted))] uppercase block mb-2">Cash-out history</span>
+{cashouts.map(c => (
+<div key={c.id} className="py-2.5" style={{ borderTop: '1px solid rgb(var(--muted) / 0.12)' }}>
+<div className="flex items-center justify-between gap-2">
+<span className="text-sm text-[rgb(var(--muted-hover))]">
+{new Date(c.created_at).toLocaleDateString()} <span className="text-[11px] text-[rgb(var(--muted))]">{new Date(c.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
+</span>
+<span className="font-display font-semibold text-[rgb(var(--gold))]">{mmk(c.amount_mmk)}</span>
+</div>
+<p className="text-[11px] text-[rgb(var(--muted))]">
+Earned that period {mmk(c.revenue_mmk)}
+{c.note ? ` · ${c.note}` : ''}
+</p>
+<p className="text-[11px] text-[rgb(var(--muted))]">{TEAM.map(m => `${m.name} ${mmk(c.amount_mmk * m.share)}`).join(' · ')}</p>
+<button onClick={() => removeCashout(c)} disabled={busyId === c.id} className="text-[10px] mt-1 underline text-[rgb(var(--muted))]">
+Delete (mistake)
+</button>
+</div>
+))}
+</div>
+)}
+</div>
+
 <div className="rounded-2xl p-5" style={cardStyle}>
 <span className="text-[10px] tracking-[0.2em] text-[rgb(var(--muted))] uppercase block mb-2">Thai baht rate</span>
 <div className="flex items-center gap-2">
@@ -975,7 +1141,7 @@ className="grid grid-cols-3 text-[10px] uppercase tracking-wide text-[rgb(var(--
 style={{ borderBottom: '1px solid rgb(var(--muted) / 0.15)' }}
 >
 <span>Member</span>
-<span className="text-right">This month</span>
+<span className="text-right">Since cash-out</span>
 <span className="text-right">All time</span>
 </div>
 {TEAM.map(m => (
@@ -987,7 +1153,7 @@ style={{ borderBottom: '1px solid rgb(var(--muted) / 0.08)' }}
 <span className="text-[rgb(var(--muted-hover))]">
 {m.name} <span className="text-[rgb(var(--muted))] text-[11px]">{Math.round(m.share * 100)}%</span>
 </span>
-<span className="text-right font-display text-[rgb(var(--gold))]">{mmk(totalMonth * m.share)}</span>
+<span className="text-right font-display text-[rgb(var(--gold))]">{mmk(sinceLast * m.share)}</span>
 <span className="text-right font-display text-[rgb(var(--gold))]">{mmk(totalAll * m.share)}</span>
 </div>
 ))}
@@ -1647,4 +1813,5 @@ style={primaryBtn}
 </div>
 );
 }
+
 

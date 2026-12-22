@@ -17,6 +17,7 @@ import PremiumModal from './components/PremiumModal';
 import Leaderboard from './components/Leaderboard';
 import Friends from './components/Friends';
 import BottomNav, { TabKey } from './components/BottomNav';
+import InstallPrompt from './components/InstallPrompt';
 import FullPlanModal from './components/FullPlan';
 import Onboarding, { CONCERN_FOCUS, type OnboardingAnswers } from './components/Onboarding';
 import { useLang, LanguageToggle, LanguageStyles } from '../lib/i18n';
@@ -1163,10 +1164,12 @@ onLogout={handleLogout}
 />
 )}
 
+<InstallPrompt />
 <BottomNav activeTab={activeTab} onChange={setActiveTab} />
 </div>
 );
 }
+
 
 
 

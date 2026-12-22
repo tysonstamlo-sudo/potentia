@@ -1,4 +1,5 @@
 {
+"id": "/",
 "name": "Potentia",
 "short_name": "Potentia",
 "description": "Your transformation, guided by AI",
@@ -6,7 +7,7 @@
 "scope": "/",
 "display": "standalone",
 "orientation": "portrait",
-"background_color": "#050505",
+"background_color": "#000000",
 "theme_color": "#050505",
 "icons": [
 {
@@ -33,6 +34,10 @@
 "type": "image/png",
 "purpose": "maskable"
 }
+],
+"categories": [
+"lifestyle",
+"health",
+"beauty"
 ]
 }
-

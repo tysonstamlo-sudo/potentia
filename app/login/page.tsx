@@ -9,6 +9,7 @@ import { supabase } from '../../lib/supabase';
 import { ThemeStyles, ThemeToggle, MarbleBackground, MarbleImage } from '../../lib/theme';
 import { useLang, LanguageToggle, LanguageStyles } from '../../lib/i18n';
 import { LOGO_SRC } from '../../lib/logo';
+import InstallPrompt from '../components/InstallPrompt';
 import { checkEmail as checkEmailAddress } from '../../lib/emailCheck';
 import { track, trackOnce } from '../../lib/track';
 import { Mail, Lock, User, Phone, Loader2, ScanFace, Eye, EyeOff, ArrowLeft, MailCheck, Check } from 'lucide-react';
@@ -298,6 +299,7 @@ className="min-h-screen bg-[rgb(var(--bg))] flex items-center justify-center px-
 style={{ paddingTop: 'max(calc(env(safe-area-inset-top) + 16px), 56px)' }}
 >
 <ThemeStyles />
+<InstallPrompt delayMs={6000} />
 <LanguageStyles />
 <MarbleBackground />
 <MarbleImage />
@@ -631,4 +633,5 @@ L('Send reset link', 'လင့်ခ် ပို့ရန်')
 </div>
 );
 }
+
 
